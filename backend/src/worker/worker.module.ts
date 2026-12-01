@@ -3,9 +3,16 @@ import { ConfigModule } from '@nestjs/config';
 
 import { validateEnv } from '../config/env.schema.js';
 import { DbModule } from '../db/db.module.js';
+import { MailModule } from '../mail/mail.module.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
 import { DeliveryGateway } from './delivery.gateway.js';
 import { JobQueueService } from './job-queue.service.js';
+import { CapsuleNotices } from './notifications/capsule-notices.js';
+import { CapsuleRepliesProducer } from './notifications/capsule-replies.producer.js';
+import { NotificationDispatcher } from './notifications/notification-dispatcher.js';
+import { NotificationSweeps } from './notifications/notification-sweeps.service.js';
+import { NotificationWriter } from './notifications/notification-writer.js';
+import { OccasionRemindersProducer } from './notifications/occasion-reminders.producer.js';
 import { WorkerService } from './worker.service.js';
 
 /**
@@ -23,13 +30,30 @@ import { WorkerService } from './worker.service.js';
       envFilePath: '.env',
     }),
     DbModule,
+    // Notification emails (BE-15). Global, but the worker is its own app.
+    MailModule,
   ],
   providers: [
     JobQueueService,
     DeliveryGateway,
     CapsuleDeliveryHandler,
+    // Notification producers (BE-15).
+    NotificationWriter,
+    CapsuleNotices,
+    CapsuleRepliesProducer,
+    OccasionRemindersProducer,
+    NotificationDispatcher,
+    NotificationSweeps,
     WorkerService,
   ],
-  exports: [WorkerService, JobQueueService, CapsuleDeliveryHandler],
+  exports: [
+    WorkerService,
+    JobQueueService,
+    CapsuleDeliveryHandler,
+    NotificationSweeps,
+    OccasionRemindersProducer,
+    CapsuleRepliesProducer,
+    NotificationDispatcher,
+  ],
 })
 export class WorkerModule {}

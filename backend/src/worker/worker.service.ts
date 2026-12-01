@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../config/env.schema.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
-import { JobQueueService } from './job-queue.service.js';
+import { JobQueueService, type ClaimedJob } from './job-queue.service.js';
+import { NotificationSweeps } from './notifications/notification-sweeps.service.js';
 
 /**
  * The loop.
@@ -25,6 +26,7 @@ export class WorkerService implements OnApplicationShutdown {
   constructor(
     private readonly queue: JobQueueService,
     private readonly capsules: CapsuleDeliveryHandler,
+    private readonly notifications: NotificationSweeps,
     config: ConfigService<Env, true>,
   ) {
     this.idleMs = config.get('WORKER_IDLE_SECONDS', { infer: true }) * 1000;
@@ -65,8 +67,19 @@ export class WorkerService implements OnApplicationShutdown {
     await this.queue.reap();
 
     const jobs = await this.queue.claim();
-    if (jobs.length === 0) return false;
 
+    // Deliveries first, then the notification sweeps (BE-15). The sweeps
+    // never decide whether the loop sleeps: only jobs do, as before.
+    try {
+      if (jobs.length > 0) await this.runJobs(jobs);
+    } finally {
+      await this.notifications.run();
+    }
+
+    return jobs.length > 0;
+  }
+
+  private async runJobs(jobs: ClaimedJob[]): Promise<void> {
     for (const job of jobs) {
       if (this.stopping) break;
 
@@ -83,11 +96,16 @@ export class WorkerService implements OnApplicationShutdown {
 
         await this.queue.complete(job.id);
       } catch (error) {
-        await this.queue.fail(job.id, job.attempts, (error as Error).message);
+        const outcome = await this.queue.fail(job.id, job.attempts, (error as Error).message);
+
+        // Out of retries: tell the sender, once, that we have stopped trying.
+        if (outcome === 'dead' && job.kind === 'capsule_delivery') {
+          await this.capsules.gaveUp(job).catch((e: Error) =>
+            this.logger.error(`Could not write the final capsule_failed notice: ${e.message}`),
+          );
+        }
       }
     }
-
-    return true;
   }
 
   /**

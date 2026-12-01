@@ -1,0 +1,24 @@
+$kind: http-request
+name: "6 · POST /capsules/:id/seal — before the unlock time"
+description: |-
+  Seals the capsule and schedules its delivery. No body.
+
+  400 "That unlock time has already passed": the 3 minutes ran out. Run 3 → 4 → 5 → 6 again.
+
+  Then WAIT until the unlock time. The worker terminal prints:
+    [dev] would send capsule … over email
+          link: http://…/api/v1/open/<TOKEN>
+  Copy <TOKEN> into the collection variable {{accessToken}} (needed by request 8).
+url: "{{baseUrl}}/api/v1/capsules/{{capsuleId}}/seal"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('sealed', () => pm.expect(pm.response.json().state).to.eql('sealed'));
+      console.log('Delivers at', new Date(pm.collectionVariables.get('unlockAt')).toLocaleString(),
+        '- then copy the token from the worker log into {{accessToken}}');
+    language: text/javascript
+order: 6000

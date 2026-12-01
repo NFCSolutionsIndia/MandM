@@ -1,0 +1,15 @@
+$kind: http-request
+name: "18 · POST /notifications/read-all — clean up"
+description: |-
+  Marks everything read. Returns { updated: n }; the bell's unread count is then 0.
+url: "{{baseUrl}}/api/v1/notifications/read-all"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('a count', () => pm.expect(pm.response.json().updated).to.be.a('number'));
+    language: text/javascript
+order: 18000

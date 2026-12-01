@@ -1,5 +1,5 @@
 $kind: http-request
-name: DELETE /capsules/:id/recipients/:recipientId
+name: "6 · Remove recipient"
 description: "Only while the capsule is a draft. Once sealed, its recipients are settled: 409."
 url: "{{baseUrl}}/api/v1/capsules/{{capsuleId}}/recipients/{{extraRecipientId}}"
 method: DELETE

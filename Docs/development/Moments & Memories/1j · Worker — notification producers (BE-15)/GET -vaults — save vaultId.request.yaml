@@ -1,0 +1,21 @@
+$kind: http-request
+name: "1 · GET /vaults (save vaultId)"
+description: |-
+  Run "1 · Mobile API — sign in" first, so {{token}} is set.
+
+  Saves your first vault's id into {{vaultId}}. An empty list ([]) means the account has no vault yet: run "2 · Mobile API — vaults → POST /vaults" once, then this again.
+
+  Before this folder: the API (npm run start:dev) AND the worker (npm run worker:dev) must both be running against a LOCAL database. Never point the dev worker at mm_prod: it marks capsules delivered without sending them.
+url: "{{baseUrl}}/api/v1/vaults"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      const vaults = pm.response.json();
+      pm.test('you have a vault (else run POST /vaults)', () => pm.expect(vaults.length).to.be.above(0));
+      if (vaults.length) pm.collectionVariables.set('vaultId', vaults[0].id);
+    language: text/javascript
+order: 1000

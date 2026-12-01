@@ -924,6 +924,8 @@ Blocked by D-10. Related: BE-19 (family video) and BE-20 (gift / wishlist) are p
 
 #### BE-15 · Notification producers (the jobs that create notifications)
 
+> **Status: 🔧 built 2026-11-18, e2e not yet run.** Code in `backend/src/worker/notifications/`, migration `0026_notification_producers`, tests `test/notifications.worker.e2e-spec.ts` (needs `TEST_WORKER_DATABASE_URL`) and `notification-copy.spec.ts`. Push stays queued in `notifications.pending_channels` for PHASE-07; email goes out now for `capsule_failed` and for event reminders set to email. The automatic channel switch itself is the PHASE-05 delivery ladder: the "switched automatically" note appears whenever `delivery_attempts` shows another channel failed first.
+
 | Summary | Assign To | Priority | Estimate | Tags |
 | --- | --- | --- | --- | --- |
 | `[BE-15] Worker: create notifications (reminders, replies, deliveries)` | Omsai | High | 16:00 | `backend,worker,notifications` |

@@ -1,0 +1,25 @@
+$kind: http-request
+name: "8 · POST /open/:token/reply — as Father (no auth)"
+description: |-
+  The recipient's side: no account, no Authorization header.
+
+  {{accessToken}} is the code after /open/ in the worker's "link:" log line. No API returns it: only the recipient should ever hold it.
+
+  404: the token is wrong or from an older delivery. Each delivery creates a new one.
+url: "{{baseUrl}}/api/v1/open/{{accessToken}}/reply"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "body": "Best birthday surprise ever!"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.test('posted', () => pm.expect(pm.response.json().posted).to.be.true);
+    language: text/javascript
+order: 8000

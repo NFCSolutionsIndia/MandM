@@ -1,0 +1,30 @@
+$kind: http-request
+name: "11 · GET /notifications — expect ONE occasion_reminder"
+description: |-
+  ✅ Test 3:
+    type: occasion_reminder
+    title: Father turns 60 in 6 days
+    deepLink: mm://people/{{memberId}}
+    data: { occasion: "birthday", daysLeft: 6, turns: 60 }
+
+  Send it again after a few more sweeps: still exactly ONE, not one per run.
+url: "{{baseUrl}}/api/v1/notifications?limit=50"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const items = pm.response.json().items || [];
+
+      const mine = items.filter(i => i.type === 'occasion_reminder' && i.data.memberId === pm.collectionVariables.get('memberId'));
+      pm.test('reminder is there (else wait for the sweep)', () => pm.expect(mine.length).to.be.above(0));
+      pm.test('exactly one, not one per run', () => pm.expect(mine.length).to.eql(1));
+      if (mine[0]) {
+        pm.test('title', () => pm.expect(mine[0].title).to.eql('Father turns 60 in 6 days'));
+        pm.test('6 days, turns 60', () => { pm.expect(mine[0].data.daysLeft).to.eql(6); pm.expect(mine[0].data.turns).to.eql(60); });
+      }
+    language: text/javascript
+order: 11000

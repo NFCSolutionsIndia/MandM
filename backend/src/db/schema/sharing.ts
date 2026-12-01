@@ -7,6 +7,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  text,
   time,
   uniqueIndex,
   varchar,
@@ -14,12 +15,14 @@ import {
 
 import {
   NON_SUPPRESSIBLE_NOTIFICATIONS,
+  NOTIFICATION_CHANNEL,
   NOTIFICATION_TYPE,
   SHARE_PERMISSION,
   SHARE_RESOURCE,
 } from '../../shared/enums.js';
 import {
   createdAt,
+  enumArrayCheck,
   enumCheck,
   enumColumn,
   opaqueToken,
@@ -173,9 +176,47 @@ export const notifications = pgTable(
     /** `{"push": "...", "email": "..."}` — which rungs fired, and when. */
     channelsSent: jsonb('channels_sent'),
 
+    /**
+     * What makes a producer safe to run twice (BE-15).
+     *
+     * `occasion:birthday:<member>:<date>:week`, `capsule_reply:<reply>` — one
+     * key per thing worth saying. The worker inserts with ON CONFLICT DO
+     * NOTHING, so a sweep that runs every few minutes, or a delivery retried
+     * after a crash, says it once. Null for rows written before BE-15.
+     */
+    dedupeKey: varchar('dedupe_key', { length: 200 }),
+
+    /**
+     * Outbound channels still to go out: the producer's request, minus what
+     * the user switched off. A channel moves from here to `channels_sent`
+     * when it is sent. Push waits here for PHASE-07 (APNs/FCM).
+     */
+    pendingChannels: text('pending_channels')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+
+    /** Not before this instant: the end of the user's quiet hours, or now. */
+    sendAfter: utcTimestamp('send_after'),
+
     createdAt: createdAt(),
   },
   (t) => [
+    /** One notification per thing worth saying, however often a sweep runs. */
+    uniqueIndex('ux_notifications_dedupe')
+      .on(t.userId, t.dedupeKey)
+      .where(sql`${t.dedupeKey} IS NOT NULL`),
+
+    /** The email dispatcher's queue. Partial: almost every row has no email due. */
+    index('ix_notifications_email_due')
+      .on(t.sendAfter)
+      .where(sql`'email' = ANY(${t.pendingChannels})`),
+
+    check(
+      'ck_notifications_pending_channels',
+      sql.raw(enumArrayCheck('pending_channels', NOTIFICATION_CHANNEL)),
+    ),
+
     /**
      * The notification centre, newest first, unread badge included. One index
      * serves the list and the count because the badge is just this query with

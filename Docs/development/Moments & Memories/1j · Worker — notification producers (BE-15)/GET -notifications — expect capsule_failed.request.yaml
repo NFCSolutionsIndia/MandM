@@ -1,0 +1,25 @@
+$kind: http-request
+name: "17 · GET /notifications — expect capsule_failed"
+description: |-
+  ✅ Test 4. After the unlock time:
+    type: capsule_failed
+    title: Couldn't deliver to Aaji by text
+    body: "Eighteen" did not go through. We'll try again tomorrow. …
+
+  Cannot be switched off and ignores quiet hours. It is also EMAILED to your sign-in address: with SMTP in .env that is a real email; without it, the worker terminal prints "[dev] notification email to …".
+url: "{{baseUrl}}/api/v1/notifications?limit=20"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const items = pm.response.json().items || [];
+
+      const n = items.find(i => i.type === 'capsule_failed' && i.data.capsuleId === pm.collectionVariables.get('failCapsuleId'));
+      pm.test('capsule_failed is there (else wait for the unlock time)', () => pm.expect(n).to.exist);
+      if (n) pm.test('title', () => pm.expect(n.title).to.eql("Couldn't deliver to Aaji by text"));
+    language: text/javascript
+order: 17000

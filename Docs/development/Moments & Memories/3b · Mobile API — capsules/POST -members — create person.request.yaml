@@ -1,0 +1,27 @@
+$kind: http-request
+name: "0 · Create person (the capsule's recipient)"
+description: |-
+  Optional, before step 1. Creates the person in your address book that a capsule can be addressed to.
+
+  Saves {{memberId}}. Pass it as "memberId" when adding the recipient (step 2), so the capsule is linked to this person: their name and photo then appear on the capsule's notifications ("Delivered to Father by email").
+url: "{{baseUrl}}/api/v1/members"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+body:
+  type: text
+  content: |-
+    {
+      "name": "Omsai",
+      "nickname": "Father",
+      "relationship": "father",
+      "email": "father@example.com"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('memberId', pm.response.json().id);
+    language: text/javascript
+order: 500

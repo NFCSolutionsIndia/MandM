@@ -1,0 +1,15 @@
+$kind: http-request
+name: "16 · POST /capsules/:id/seal — the SMS capsule"
+description: |-
+  Then wait until the unlock time. The worker logs a failed attempt and schedules a retry for tomorrow.
+url: "{{baseUrl}}/api/v1/capsules/{{failCapsuleId}}/seal"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('sealed', () => pm.expect(pm.response.json().state).to.eql('sealed'));
+    language: text/javascript
+order: 16000

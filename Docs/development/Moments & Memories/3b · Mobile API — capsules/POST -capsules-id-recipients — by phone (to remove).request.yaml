@@ -1,5 +1,5 @@
 $kind: http-request
-name: POST /capsules/:id/recipients — by phone (to remove)
+name: "5 · Add recipient (by phone, removed in step 6)"
 description: |-
   A recipient needs an email or a phone. preferredChannel is push, email, sms or whatsapp, and the matching field is required: sms and whatsapp need phone, email needs email.
 

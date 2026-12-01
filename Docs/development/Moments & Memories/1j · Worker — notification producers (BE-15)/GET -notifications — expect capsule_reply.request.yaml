@@ -1,0 +1,36 @@
+$kind: http-request
+name: "9 · GET /notifications — expect capsule_reply"
+description: |-
+  ✅ Test 2. About 5 seconds after the reply:
+    type: capsule_reply
+    title: Father replied to "For my Birthday"
+    body: Best birthday surprise ever!
+    actor.memberId: {{memberId}}
+
+  Also sets {{birthdayIn6Days}} for request 10.
+url: "{{baseUrl}}/api/v1/notifications?limit=20"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const items = pm.response.json().items || [];
+
+      const n = items.find(i => i.type === 'capsule_reply' && i.data.capsuleId === pm.collectionVariables.get('capsuleId'));
+      pm.test('capsule_reply is there (else wait 5 s)', () => pm.expect(n).to.exist);
+      if (n) {
+        pm.test('title', () => pm.expect(n.title).to.eql('Father replied to "For my Birthday"'));
+        pm.test('the reply text', () => pm.expect(n.body).to.eql('Best birthday surprise ever!'));
+        pm.test('about the person', () => pm.expect(n.actor.memberId).to.eql(pm.collectionVariables.get('memberId')));
+      }
+
+      // A birthday exactly 6 days from today (India date, the account's default zone), 60 years ago.
+      const ist = new Date(Date.now() + 6 * 864e5 + 330 * 60000);
+      const pad = (n) => String(n).padStart(2, '0');
+      pm.collectionVariables.set('birthdayIn6Days',
+        `${ist.getUTCFullYear() - 60}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}`);
+    language: text/javascript
+order: 9000

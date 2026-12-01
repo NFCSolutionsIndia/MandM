@@ -1,0 +1,27 @@
+$kind: http-request
+name: "14 · POST /vaults/:vaultId/capsules — for the failure test"
+description: |-
+  Test 4 (capsule_failed). A capsule addressed by SMS, which is not built yet, so delivery fails on purpose.
+
+  {{unlockAt}} was reset to 3 minutes from now by request 13: do 14 → 15 → 16 within 3 minutes.
+url: "{{baseUrl}}/api/v1/vaults/{{vaultId}}/capsules"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+body:
+  type: text
+  content: |-
+    {
+      "title": "Eighteen",
+      "unlockKind": "datetime",
+      "unlockAt": "{{unlockAt}}",
+      "unlockTimezone": "Asia/Kolkata"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('failCapsuleId', pm.response.json().id);
+    language: text/javascript
+order: 14000

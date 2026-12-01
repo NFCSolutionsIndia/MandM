@@ -1,5 +1,5 @@
 $kind: http-request
-name: GET /vaults/:vaultId/capsules — sealed only
+name: "11 · List sealed capsules in vault"
 description: "state filters by one of: draft, sealed, delivering, delivered, opened, cancelled, failed."
 url: "{{baseUrl}}/api/v1/vaults/{{vaultId}}/capsules?limit=50&state=sealed"
 method: GET

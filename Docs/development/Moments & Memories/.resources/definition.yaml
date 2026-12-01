@@ -39,3 +39,7 @@ variables:
   userQuery: aarav
   adminUserId: ""
   notificationId: ""
+  unlockAt: ""
+  baselineUnread: ""
+  birthdayIn6Days: ""
+  failCapsuleId: ""

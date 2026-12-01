@@ -1,0 +1,25 @@
+$kind: http-request
+name: "5 · POST /capsules/:id/recipients — Father, by email"
+description: |-
+  memberId links the recipient to the person, so the notification carries their memberId (the avatar on the left).
+url: "{{baseUrl}}/api/v1/capsules/{{capsuleId}}/recipients"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+body:
+  type: text
+  content: |-
+    {
+      "name": "Omsai",
+      "email": "father@example.com",
+      "memberId": "{{memberId}}",
+      "preferredChannel": "email"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('recipientId', pm.response.json().id);
+    language: text/javascript
+order: 5000

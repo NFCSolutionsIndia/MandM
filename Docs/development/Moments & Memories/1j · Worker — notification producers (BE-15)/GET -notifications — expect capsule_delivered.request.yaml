@@ -1,0 +1,32 @@
+$kind: http-request
+name: "7 · GET /notifications — expect capsule_delivered"
+description: |-
+  ✅ Test 1. After the unlock time, the first item is:
+    type: capsule_delivered
+    title: Delivered to Father by email
+    body: "For my Birthday" has arrived.
+    actor.memberId: {{memberId}}
+    deepLink: mm://capsules/{{capsuleId}}
+
+  Fails with "not delivered yet"? The unlock time has not passed, or the worker is not running.
+url: "{{baseUrl}}/api/v1/notifications?limit=20"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+
+      const items = pm.response.json().items || [];
+
+      const n = items.find(i => i.type === 'capsule_delivered' && i.data.capsuleId === pm.collectionVariables.get('capsuleId'));
+      pm.test('capsule_delivered is there (else: not delivered yet, wait)', () => pm.expect(n).to.exist);
+      if (n) {
+        pm.test('title', () => pm.expect(n.title).to.eql('Delivered to Father by email'));
+        pm.test('about the person', () => pm.expect(n.actor.memberId).to.eql(pm.collectionVariables.get('memberId')));
+        pm.test('deep link', () => pm.expect(n.deepLink).to.eql('mm://capsules/' + pm.collectionVariables.get('capsuleId')));
+        pm.collectionVariables.set('notificationId', n.id);
+      }
+    language: text/javascript
+order: 7000

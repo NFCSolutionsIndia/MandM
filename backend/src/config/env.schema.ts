@@ -101,6 +101,13 @@ export const envSchema = z.object({
   WORKER_IDLE_SECONDS: z.coerce.number().int().positive().default(5),
 
   /**
+   * Seconds between occasion-reminder sweeps (BE-15). Replies and the email
+   * dispatcher run every tick; birthdays change by the day, so sweeping every
+   * 5 seconds would only re-ask a question whose answer is already written.
+   */
+  WORKER_OCCASION_SWEEP_SECONDS: z.coerce.number().int().positive().default(600),
+
+  /**
    * Where a delivered capsule's link points. The token is appended as the
    * last path segment: `<OPEN_LINK_BASE_URL>/<token>`.
    *

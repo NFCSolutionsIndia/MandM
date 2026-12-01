@@ -1,5 +1,5 @@
 $kind: http-request
-name: PATCH /capsules/:id — while a draft
+name: "4 · Update capsule (while draft)"
 description: |-
   A draft is freely editable: title, note, unlockAt, unlockTimezone. Send only what changes; null clears title, note or unlockTimezone.
 

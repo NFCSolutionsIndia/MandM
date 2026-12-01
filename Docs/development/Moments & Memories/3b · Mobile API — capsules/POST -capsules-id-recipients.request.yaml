@@ -1,5 +1,5 @@
 $kind: http-request
-name: POST /capsules/:id/recipients
+name: "2 · Add recipient (by email)"
 description: |-
   Returns only the recipient's id. No credential is handed out — not even to the sender.
 

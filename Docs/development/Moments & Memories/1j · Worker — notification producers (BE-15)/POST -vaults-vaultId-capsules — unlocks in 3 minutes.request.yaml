@@ -1,0 +1,31 @@
+$kind: http-request
+name: "4 · POST /vaults/:vaultId/capsules — unlocks in 3 minutes"
+description: |-
+  A draft capsule. {{unlockAt}} was set by request 3, in UTC (the Z at the end).
+
+  Typing a time by hand? "2026-11-18T15:50:00Z" is 15:50 UTC = 21:20 India time. Write "2026-11-18T15:50:00+05:30" for 15:50 India time.
+
+  Saves {{capsuleId}}.
+url: "{{baseUrl}}/api/v1/vaults/{{vaultId}}/capsules"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+body:
+  type: text
+  content: |-
+    {
+      "title": "For my Birthday",
+      "note": "Happy birthday!",
+      "unlockKind": "datetime",
+      "unlockAt": "{{unlockAt}}",
+      "unlockTimezone": "Asia/Kolkata"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.test('draft', () => pm.expect(pm.response.json().state).to.eql('draft'));
+      pm.collectionVariables.set('capsuleId', pm.response.json().id);
+    language: text/javascript
+order: 4000

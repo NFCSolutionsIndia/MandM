@@ -1,0 +1,16 @@
+$kind: http-request
+name: "2 · GET /notifications/unread-count (baseline)"
+description: |-
+  How many unread notifications you have before the test. Each producer below adds one.
+url: "{{baseUrl}}/api/v1/notifications/unread-count"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.collectionVariables.set('baselineUnread', String(pm.response.json().unread));
+      console.log('unread before the test:', pm.response.json().unread);
+    language: text/javascript
+order: 2000

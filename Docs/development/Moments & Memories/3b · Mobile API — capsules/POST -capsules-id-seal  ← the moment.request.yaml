@@ -1,5 +1,5 @@
 $kind: http-request
-name: POST /capsules/:id/seal  ← the moment
+name: "7 · Seal capsule (schedules delivery)"
 description: |-
   Seals the capsule AND schedules its delivery in ONE transaction. A capsule sealed without a job is a promise nothing will ever keep.
 

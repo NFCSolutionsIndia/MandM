@@ -1,0 +1,17 @@
+$kind: http-request
+name: "13 · POST /notifications/:id/read"
+description: |-
+  Marks the capsule_delivered notification read ({{notificationId}}, saved by request 7). 204, and 204 again if sent twice. Also resets {{unlockAt}} for request 14.
+url: "{{baseUrl}}/api/v1/notifications/{{notificationId}}/read"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('204', () => pm.response.to.have.status(204));
+
+      // The next capsule unlocks 3 minutes from now: time to add the recipient and seal it.
+      pm.collectionVariables.set('unlockAt', new Date(Date.now() + 3 * 60 * 1000).toISOString());
+    language: text/javascript
+order: 13000

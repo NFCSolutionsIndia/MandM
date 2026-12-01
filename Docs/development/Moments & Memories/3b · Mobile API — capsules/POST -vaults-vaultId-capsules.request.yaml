@@ -1,5 +1,5 @@
 $kind: http-request
-name: POST /vaults/:vaultId/capsules
+name: "1 · Create capsule (draft)"
 description: |-
   Creates a DRAFT. unlockAt is when it opens; unlockTimezone is the zone the sender meant, kept separately so a message for a daughter in Pune scheduled from London does not arrive at 03:00 her time.
 

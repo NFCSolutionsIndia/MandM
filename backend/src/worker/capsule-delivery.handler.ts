@@ -7,6 +7,7 @@ import type { Env } from '../config/env.schema.js';
 import { DbService } from '../db/db.service.js';
 import { DeliveryGateway } from './delivery.gateway.js';
 import type { ClaimedJob } from './job-queue.service.js';
+import { CapsuleNotices } from './notifications/capsule-notices.js';
 
 /**
  * Delivering a capsule — the thing the whole product is for.
@@ -51,6 +52,7 @@ export class CapsuleDeliveryHandler {
   constructor(
     private readonly db: DbService,
     private readonly gateway: DeliveryGateway,
+    private readonly notices: CapsuleNotices,
     config: ConfigService<Env, true>,
   ) {
     const configured = config.get('OPEN_LINK_BASE_URL', { infer: true });
@@ -166,6 +168,16 @@ export class CapsuleDeliveryHandler {
   }
 
   /**
+   * The job is `dead`: every retry used. One final `capsule_failed` per
+   * recipient still undelivered, so the sender learns we stopped trying.
+   */
+  async gaveUp(job: ClaimedJob): Promise<void> {
+    const capsuleId = job.payload.capsuleId;
+    if (typeof capsuleId !== 'string') return;
+    await this.db.workerTx((tx) => this.notices.gaveUp(tx, capsuleId));
+  }
+
+  /**
    * One recipient, one channel, exactly once.
    *
    * The reservation and the send are deliberately **not** in one transaction.
@@ -257,6 +269,29 @@ export class CapsuleDeliveryHandler {
                 'capsule', ${capsuleId},
                 ${JSON.stringify({ channel, recipientId, attemptNo: attempt.attempt_no })}::jsonb)
       `);
+
+      // Tell the sender (BE-15), in this transaction, so the notification
+      // never claims an outcome that rolled back. Once per recipient, however
+      // many days the retries take.
+      //
+      // Inside a SAVEPOINT, and a failure is swallowed: if writing the notice
+      // broke this transaction, the outcome above would roll back with it and
+      // tomorrow's retry would send the capsule a second time. A missing
+      // notification is a bug; a duplicate capsule is the harm this engine
+      // exists to prevent.
+      try {
+        await tx.transaction(async (sp) => {
+          if (result.ok) {
+            await this.notices.delivered(sp, capsuleId, recipientId, channel);
+          } else {
+            await this.notices.failed(sp, capsuleId, recipientId, channel, false);
+          }
+        });
+      } catch (error) {
+        this.logger.error(
+          `Delivery recorded, but its notification was not written: ${(error as Error).message}`,
+        );
+      }
     });
 
     return result.ok ? 'delivered' : 'failed';

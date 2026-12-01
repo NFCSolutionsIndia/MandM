@@ -1,0 +1,25 @@
+$kind: http-request
+name: "10 · PATCH /members/:id — birthday 6 days away"
+description: |-
+  Gives Father a birthday exactly 6 days from today, 60 years ago ({{birthdayIn6Days}}, set by request 9).
+
+  Then wait for the worker's occasion sweep: every WORKER_OCCASION_SWEEP_SECONDS (600 by default; set 30 in .env for testing), or restart the worker and it runs at once.
+url: "{{baseUrl}}/api/v1/members/{{memberId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+body:
+  type: text
+  content: |-
+    {
+      "birthday": "{{birthdayIn6Days}}",
+      "birthdayPrecision": "day"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('birthday saved', () => pm.expect(pm.response.json().birthday).to.eql(pm.collectionVariables.get('birthdayIn6Days')));
+    language: text/javascript
+order: 10000

@@ -1,0 +1,15 @@
+$kind: collection
+description: |-
+  BE-15: the worker fills the notification centre. Run 1 → 18 top to bottom.
+
+  Nothing here creates a notification directly: the app can only read them and mark them read. Each step causes one in the ordinary way (a capsule delivered, a reply, a birthday coming up, a delivery failing), the worker writes the row, and a GET /notifications checks it.
+
+  Needs, locally:
+    • npm run start:dev   (the API)
+    • npm run worker:dev  (the worker, WORKER_DATABASE_URL set, same LOCAL database)
+    • migration 0024 applied (npm run db:migrate)
+    • optional: WORKER_OCCASION_SWEEP_SECONDS=30 in .env, so request 11 does not wait 10 minutes
+  Never run the dev worker against mm_prod: it marks capsules delivered without sending them.
+
+  The only value copied by hand: the recipient's token from the worker's "link:" log line into {{accessToken}}, between requests 6 and 8.
+order: 5950

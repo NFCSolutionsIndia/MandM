@@ -1,5 +1,5 @@
 $kind: http-request
-name: GET /vaults/:vaultId/capsules
+name: "10 · List capsules in vault"
 url: "{{baseUrl}}/api/v1/vaults/{{vaultId}}/capsules?limit=50"
 method: GET
 headers:

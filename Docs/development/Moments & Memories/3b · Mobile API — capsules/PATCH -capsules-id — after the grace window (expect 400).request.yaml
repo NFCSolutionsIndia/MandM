@@ -1,5 +1,5 @@
 $kind: http-request
-name: PATCH /capsules/:id — after the grace window (expect 400)
+name: "8 · Update capsule after grace window (expect 400)"
 description: |-
   Inside the 15-minute grace window this succeeds. After it, capsule_freeze() raises 23514 and you get 400.
 

@@ -1,0 +1,23 @@
+$kind: http-request
+name: "15 · POST /capsules/:id/recipients — by SMS (will fail)"
+description: |-
+  SMS is Release 2, so the dev gateway reports it as failed.
+url: "{{baseUrl}}/api/v1/capsules/{{failCapsuleId}}/recipients"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+body:
+  type: text
+  content: |-
+    {
+      "name": "Aaji",
+      "phone": "+919876543210",
+      "preferredChannel": "sms"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+order: 15000

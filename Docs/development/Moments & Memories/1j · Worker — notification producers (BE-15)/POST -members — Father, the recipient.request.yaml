@@ -1,0 +1,30 @@
+$kind: http-request
+name: "3 · POST /members — Father (who the capsule is for)"
+description: |-
+  The person the capsule goes to. Notifications use the nickname: "Delivered to Father by email".
+
+  Saves {{memberId}}, and sets {{unlockAt}} to 3 minutes from now for the next request. From here, do 4 → 5 → 6 within 3 minutes.
+url: "{{baseUrl}}/api/v1/members"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{token}}
+body:
+  type: text
+  content: |-
+    {
+      "name": "Omsai",
+      "nickname": "Father",
+      "relationship": "father",
+      "email": "father@example.com"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('memberId', pm.response.json().id);
+
+      // The next capsule unlocks 3 minutes from now: time to add the recipient and seal it.
+      pm.collectionVariables.set('unlockAt', new Date(Date.now() + 3 * 60 * 1000).toISOString());
+    language: text/javascript
+order: 3000

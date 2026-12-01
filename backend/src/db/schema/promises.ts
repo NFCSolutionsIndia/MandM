@@ -424,10 +424,21 @@ export const capsuleReplies = pgTable(
     }),
 
     createdAt: createdAt(),
+
+    /**
+     * When the sender's notification centre was told (BE-15). The worker
+     * sweeps rows where this is NULL; the only column it may update here.
+     */
+    notifiedAt: utcTimestamp('notified_at'),
   },
   (t) => [
     index('ix_replies_capsule').on(t.capsuleId, t.createdAt),
     index('ix_replies_recipient').on(t.recipientId),
+
+    /** The reply sweep. Partial: once told, a reply leaves the index. */
+    index('ix_replies_unnotified')
+      .on(t.createdAt)
+      .where(sql`${t.notifiedAt} IS NULL`),
 
     /** An empty reply is not a reply. */
     check(

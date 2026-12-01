@@ -1,5 +1,5 @@
 $kind: http-request
-name: POST /capsules/:id/cancel
+name: "15 · Cancel capsule"
 description: |-
   Withdraw the promise. Allowed after sealing, unlike editing: a promise you may silently rewrite is not a promise, but a person must always be able to stop something being sent.
 
