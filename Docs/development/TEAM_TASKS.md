@@ -1,5 +1,7 @@
 # Team Tasks — Moments & Memories
 
+> **Task ID names:** BE-xx = Backend-xx, MOB-xx = Mobile-xx, ADM-xx = Admin-xx; older code, commits and portal tickets use the short form.
+
 > **Living document.** Each new screenshot, requirement or decision updates this file, and gets a line in the [Changelog](#9-changelog) at the bottom.
 > If a task here disagrees with older planning docs (`phase-*/`, `00_PROJECT_PLAN.md`), this file wins for the work listed in it.
 
@@ -8,13 +10,14 @@
 | **Milestone**          | **#2611.02**                                                                                                       |
 | **Current feature**    | People (members): required by milestone capsules                                                                   |
 | **Also in this round** | App version API · sessions (access/refresh/idle) · OTP over email or phone · usernames · search · upcoming moments · **calendar · notifications** (designs of 2026-11-17, see SCREEN_API_MAP.md) |
-| **Last updated**       | 2026-11-17                                                                                                         |
+| **Next milestone**     | **MandM-Release-2 (#2612.01)**: capsule delivery to the recipient and all other open backend work, as user stories with backend and mobile tasks. See [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks). |
+| **Last updated**       | 2026-12-03                                                                                                         |
 
 **Team**
 
 | Person                       | Role      | Owns in this round                                                                                                                                               |
 | ---------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Akshara** (Akshara Peraka) | Backend   | Sign-in and sessions: tokens, idle logout, OTP channels, SMS, usernames, admin users API. Also built People, Events, app version and upcoming moments (moved from Omsai). |
+| **Akshara** (Akshara Peraka) | Backend   | Sign-in and sessions: tokens, idle logout, OTP channels, SMS, usernames, admin users API. Also built People, Events, app version and upcoming moments (moved from Omsai). **Now also:** capsule delivery to the recipient (Backend-22 media in open link, Backend-23 delivery email, Backend-24 public open page). |
 | **Omsai**                    | Backend   | Notification producers (BE-15), search speed (BE-17), occasion preparation (BE-14), holidays (BE-16). Search itself is done. |
 | **saig**                     | Mobile    | App-version gate, sign-in screens, token handling, profile/username, Calendar month and Jump to, Notifications |
 | **saib**                     | Mobile    | People screens, capsule person picker, Home "upcoming moments", Search screen, Calendar list |
@@ -46,7 +49,7 @@ Each task in [§5](#5-tickets) follows the field order of the ticket form, so it
 
 ### Other rules
 
-- **Task IDs** are permanent. `BE-` = backend, `MOB-` = mobile, `ADM-` = admin web. Never reuse a number. If a task is dropped, mark it `dropped` and leave it in the file.
+- **Task IDs** are permanent. **New tasks use the full names:** `Backend-` = backend, `Mobile-` = mobile, `Admin-` = admin web, `UserStory-` = user story (from MandM-Release-2 on). Tasks created before that keep their short IDs (`BE-`, `MOB-`, `ADM-`); the line at the top of this file maps one to the other. Numbers continue across both forms (`BE-21` is followed by `Backend-22`). Never reuse a number. If a task is dropped, mark it `dropped` and leave it in the file.
 - **Status values:** `todo` · `in progress` · `in review` · `done` · `blocked` · `dropped`. The ticket tool is the live status. [§7](#7-status-board) mirrors it for anyone reading this doc.
 - **Contract first.** Every backend ticket starts by adding its requests and example responses to the Postman collection in `Docs/development/Moments & Memories/` (one YAML file per request and example; environments are `Docs/development/M&M — local.environment.yaml` and `… — production.environment.yaml`), before any code is written. Mobile and admin build against those examples from day 1, so they are not waiting on the backend.
 - **Done means:** code merged, tests passing in CI, the Postman examples match the real responses, and the "How to test" steps have been run by someone other than the author.
@@ -91,6 +94,8 @@ Tickets marked **⛔ blocked** in §7 are waiting on these. Each one has a recom
 | **D-12** | Calendar "Jump to": does **"5 dates"** count every date, or every day that has one? | Both are returned (`count`, `days`); the app shows whichever design picks. | MOB-09 |
 | **D-13** | "**3 moments coming up this week**": the next 7 days, or the calendar week (Sun–Sat)? | ✅ **Built as the next 7 days** (`counts.next7Days`, named for what it is). Changing it is a new field, not a change. | BE-13, MOB-05 |
 | **D-14** | Do **quiet hours** silence everything? | ✅ **Built:** they apply to every type a user may switch off. Failed deliveries, security and billing still come through. | BE-12 |
+| **D-15** | Where is the recipient's **"open capsule" page** hosted, and on which public domain (this becomes `OPEN_LINK_BASE_URL`)? | A public route in the existing Next.js app (`admin/`) that needs no sign-in, on its own public domain (not the admin domain), e.g. `https://<domain>/open/{token}`. | Backend-23, Backend-24 |
+| **D-16** | How is a capsule **recipient matched to a user account**, so it appears in their app? | A verified email or phone that equals the recipient's, or the user opens the link while signed in and confirms "save to my account". Never before delivery. | Backend-30, Backend-31 |
 
 ---
 
@@ -123,12 +128,19 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 3    | `users.username` plus a backfill for existing users                                       | Akshara | BE-03         | ✅ merged as `0018_usernames` + `0021_username_rules` |
 | 4    | OTP channel and phone: generalise `email_otps`, make `users.email` nullable, unique phone | Akshara | BE-02         | next free number (after 0022)            |
 | 5    | Indexes for upcoming moments and search, if `EXPLAIN` shows they are needed               | Akshara / Omsai | BE-06 / BE-07 | ✅ upcoming merged as `0022_upcoming_moments`; search still open |
+| 6    | `app_open_capsule` returns media (function replacement, no table change)                  | Akshara | Backend-22         | next free number (0027 on 2026-12-03)    |
+| 7    | `capsules.cover_media_id`, excluded from `capsule_freeze()`                               | Akshara | Backend-32         | not started                              |
+| 8    | Avatar uploads: `media_assets` without a memory (or a separate avatar table)              | Akshara | Backend-33         | not started                              |
+| 9    | Reply media uploaded by token                                                             | Akshara | Backend-26         | not started                              |
+| 10   | `capsule_recipients.user_id` + recipient read policy                                      | Akshara | Backend-30         | not started, blocked by D-16             |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
 ---
 
 ## 5. Tickets
+
+> Backend-22 to Backend-24 and all new backend tasks for the next release are in [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks).
 
 All tickets: **Milestone #2611.02 · Task Type: Task · Reproducibility: Have not tried · Severity: Low · Worked Hours: 0.** Only the fields that differ are listed in each card.
 
@@ -1725,6 +1737,1497 @@ Depends on: the BE-02 contract.
 
 ---
 
+## 5b. MandM-Release-2: user stories, backend and mobile tasks
+
+> **Milestone: MandM-Release-2 (#2612.01).** Choose **MandM-Release-2** in the Milestone field of every ticket below.
+> Everything still open for the backend is listed here, grouped into **user stories**. Each story is a ticket of type **User Story**; its tasks are tickets of type **Task** under it.
+> Backend task cards are written in full under each story. Mobile task cards (Mobile-12 to Mobile-18) follow the stories, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+> **IDs in this milestone use full names:** `UserStory-01`, `Backend-22`, `Mobile-12`. Numbers carry on from §5, and an ID is never reused. Tasks carried over from #2611.02 keep their old portal IDs and are shown here as, for example, **Backend-02 (was BE-02)**.
+
+### How a story is filled into the ticket tool
+
+The story form has the same fields as the task form, in this order. Each story card below lists them the same way.
+
+| Form field | What goes in it |
+| --- | --- |
+| **Summary** | `[UserStory-xx] <short story title>` from the card |
+| **Description** | The card's **Description** block: the "As a … I want … so that …" text and its acceptance criteria |
+| **Assign To** | From the card. A story is owned by the developer whose backend tasks it depends on. |
+| **Reproducibility** | **Have not tried** |
+| **Severity** | **Low** |
+| **Priority** | From the card (the highest priority of its tasks) |
+| **Milestone** | **MandM-Release-2** |
+| **Steps To Reproduce** | The card's **Steps To Reproduce** block: how to check the whole story works end to end |
+| **Additional Information** | The card's **Additional Information** block: its tasks with estimates, and what blocks it |
+| **Attach Tags** | From the card, comma-separated. Every story has `user-story`. |
+| **Estimate** | **Leave empty.** The tasks carry the hours, and most stories add up to more than the 23:45 the field allows. |
+| **Task Type** | **User Story**. If the list has no such option, choose **Task** and keep `user-story` in the tags. |
+| **Worked Hours** | 0 |
+| **Upload Files** | A design screenshot, if there is one |
+
+Then create each task under the story (Task Type **Task**, Milestone **MandM-Release-2**), with `[UserStory-xx]` added at the end of its **Additional Information** so the two are linked.
+
+All tasks in this section (backend and mobile): **Milestone: MandM-Release-2 · Task Type: Task · Reproducibility: Have not tried · Severity: Low · Worked Hours: 0.**
+All new backend tasks (Backend-22 to Backend-33) are assigned to **Akshara Peraka**. Mobile tasks (Mobile-12 to Mobile-18) have **Assign To = —** until the mobile owners are agreed.
+
+### Story map
+
+| Story | Who it is for | Backend tasks | Mobile tasks | Blocked by |
+| --- | --- | --- | --- | --- |
+| **UserStory-01** Recipient opens a capsule from the email | Recipient | Backend-22, Backend-23, Backend-24 | none (web page) | D-15 |
+| **UserStory-02** Sender reads replies | Sender | Backend-25, Backend-26 | Mobile-12 | Backend-24 |
+| **UserStory-03** Sender changes the unlock date after sealing | Sender | Backend-27 | Mobile-13 | — |
+| **UserStory-04** Capsule reaches people without email, or when email is down | Recipient | Backend-28, Backend-29 | none | D-4, Backend-09 |
+| **UserStory-05** Recipient who has the app sees capsules sent to them | Recipient | Backend-30, Backend-31 | Mobile-14, Mobile-15, Mobile-16 | D-16 |
+| **UserStory-06** Capsule cover photo on Home and Calendar | Sender | Backend-32 | Mobile-17 | — |
+| **UserStory-07** Add a person's photo straight from the camera or gallery | Sender | Backend-33 | Mobile-18 | — |
+| **UserStory-08** Sign in with a phone number *(carried from #2611.02)* | Everyone | Backend-02, Backend-09 | Mobile-02 (phone part) | D-3, D-4 |
+| **UserStory-09** Prepare for an occasion *(carried)* | Sender | Backend-14 | card after D-10 | D-10 |
+| **UserStory-10** Public holidays in the calendar *(carried)* | Everyone | Backend-16 | none | D-11 |
+| **UserStory-11** Search stays fast with a large archive *(carried)* | Everyone | Backend-17 | none | DB review |
+
+Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backend-20 wishlist, Backend-21 AI Helper) stays in §5 and is **not** in this milestone.
+
+### Status board (next milestone)
+
+| Task | Story | Title | Owner | Priority | Estimate | Status | Blocked by |
+| --- | --- | --- | --- | --- | ---: | --- | --- |
+| Backend-22 | UserStory-01 | Open link returns media (signed URLs) | Akshara | High | 08:00 | todo | — |
+| Backend-23 | UserStory-01 | Capsule delivery email + OPEN_LINK_BASE_URL | Akshara | High | 10:00 | todo | D-15, Resend domain |
+| Backend-24 | UserStory-01 | Public "open capsule" page + reply box | Akshara | High | 16:00 | todo | D-15, Backend-22 |
+| Backend-25 | UserStory-02 | Sender's replies list API | Akshara | High | 06:00 | todo | — |
+| Backend-26 | UserStory-02 | Photo or voice note in a reply | Akshara | Normal | 12:00 | todo | Backend-24 |
+| Backend-27 | UserStory-03 | Move the scheduled delivery when the date changes | Akshara | High | 06:00 | todo | — |
+| Backend-28 | UserStory-04 | SMS and WhatsApp delivery | Akshara | Normal | 12:00 | ⛔ blocked | D-4, Backend-09 |
+| Backend-29 | UserStory-04 | Amazon SES fallback for delivery email | Akshara | Low | 06:00 | todo | Backend-23 |
+| Backend-30 | UserStory-05 | Received capsules for signed-in recipients | Akshara | Normal | 14:00 | ⛔ blocked | D-16 |
+| Backend-31 | UserStory-05 | Device registration + push to recipients | Akshara | Normal | 10:00 | todo | Backend-30, FCM/APNs keys |
+| Backend-32 | UserStory-06 | Capsule cover photo in Home, Calendar, lists | Akshara | Normal | 06:00 | todo | — |
+| Backend-33 | UserStory-07 | Direct upload for a person's profile photo | Akshara | Normal | 08:00 | todo | — |
+| Backend-02 | UserStory-08 | OTP email / phone via `.env` | Akshara | Normal | 14:00 | ⛔ blocked | D-3 |
+| Backend-09 | UserStory-08 | SMS provider integration | Akshara | Normal | 08:00 | ⛔ blocked | D-4, Backend-02 |
+| Backend-14 | UserStory-09 | Occasion preparation | Omsai | Normal | 16:00 | ⛔ blocked | D-10 |
+| Backend-16 | UserStory-10 | Built-in holidays | Omsai | Low | 08:00 | ⛔ blocked | D-11 |
+| Backend-17 | UserStory-11 | Fast memory search at scale | Omsai | Normal | 12:00 | todo | DB review |
+| Mobile-12 | UserStory-02 | Replies on capsule detail | — | High | 08:00 | todo | Backend-25 contract |
+| Mobile-13 | UserStory-03 | Edit date on a sealed capsule | — | High | 04:00 | todo | Backend-27 (release together) |
+| Mobile-14 | UserStory-05 | Received tab and capsule viewer | — | Normal | 16:00 | ⛔ blocked | Backend-30 (D-16), design |
+| Mobile-15 | UserStory-05 | App Links for `/open/{token}` | — | Normal | 06:00 | ⛔ blocked | D-15, Mobile-14, release signing |
+| Mobile-16 | UserStory-05 | Push notifications (FCM) | — | Normal | 10:00 | todo | Backend-31 contract, Firebase project |
+| Mobile-17 | UserStory-06 | Capsule covers + pick cover | — | Normal | 06:00 | todo | Backend-32 contract |
+| Mobile-18 | UserStory-07 | Person photo upload | — | Normal | 06:00 | todo | Backend-33 contract |
+| Mobile-02 | UserStory-08 | Sign-in and OTP screens (phone part) | saig | High | 12:00 | ⛔ blocked | D-3, Backend-02 contract |
+
+**Backend total:** 172:00 across 17 tasks: new work (Backend-22 to Backend-33, all on Akshara) 114:00, carried over from #2611.02 58:00.
+**Mobile total:** 68:00 across 8 tasks: new work (Mobile-12 to Mobile-18) 56:00, carried over Mobile-02 12:00.
+**Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
+
+---
+
+### UserStory-01 · Recipient opens a capsule from the email
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-01] Recipient gets the capsule by email and opens it on the web, with media and reply` | Akshara Peraka | High | MandM-Release-2 | — | `user-story,capsules,recipient,delivery,email,web` |
+
+**Description**
+
+```text
+As a recipient,
+I want an email on the unlock day with a link that opens the capsule, with all its photos,
+videos and voice notes, and lets me reply,
+so that I receive the message without installing an app or creating an account.
+
+Acceptance criteria
+- On the unlock day an email arrives: "<sender> left you a message".
+- The link opens a web page on any phone or computer with the sender's note and every memory,
+  including its media.
+- The recipient can send a reply from the page, and the sender is notified.
+- An unknown or early link shows one friendly "not available" page.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Create a capsule with a photo, a video and a voice-note memory; add your own email as recipient.
+2. Seal it with the unlock time a few minutes ahead.
+3. The email arrives at unlock time. Click "Open your capsule".
+4. The web page shows the note and all three media, and they play.
+5. Send a reply: the sender's app shows the reply notification.
+6. Change one character of the link: the "not available" page shows.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-22 (08:00), Backend-23 (10:00), Backend-24 (16:00). Total 34:00.
+Mobile: none (the recipient uses the web page).
+Blocked by: D-15 (where the page is hosted). Needs a Resend account and a verified domain.
+Estimate left empty: the tasks carry the hours, and the total is over the 23:45 limit.
+```
+
+The task cards for this story follow.
+
+
+#### Backend-22 · Recipient open link returns the capsule's media
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-22] Open link: include photos, videos and audio with signed download URLs` | Akshara Peraka | High | 08:00 | `backend,capsules,recipient,media,migration` |
+
+**Description**
+
+```text
+Goal
+A recipient who opens a capsule link gets everything the sender attached, not just text.
+
+Today
+GET /open/{token} returns app_open_capsule(...) from migration 0016. Each memory has
+id, title, note, occurredAt and occurredPrecision only. No media_assets rows, no cover,
+no URLs. Every other screen signs URLs with StorageService.presignDownload(), but the
+open endpoint never calls it.
+
+Changes
+1. New migration (next free number, 0027 at time of writing): CREATE OR REPLACE
+   app_open_capsule so each memory also returns
+     - coverMediaId
+     - media[]: id, kind (image | video | audio), mime, width, height, durationMs,
+       blurhash, and the storage keys (storageKey, thumbKey, previewKey, posterKey)
+   Skip deleted media (deleted_at IS NULL) and order it stably.
+   Keep SECURITY DEFINER, the delivered/opened state check and the single flat NULL answer.
+2. CapsulesService.open(): after the function returns, replace every storage key with a
+   signed URL (presignDownload). Never return a raw storage key to the client.
+   Response per media item: url, thumbUrl, previewUrl, posterUrl (null when the key is
+   null), plus the metadata above. Add urlExpiresInSeconds once at the top level.
+3. Signed URL lifetime: short (e.g. 1 hour). The page re-calls GET /open/{token} to get
+   fresh URLs, so a forwarded or copied URL stops working.
+4. Also return the sender's avatar URL if one exists (same signing).
+5. Postman: update the GET /open/{token} example in "3b · Mobile API — capsules" first
+   (contract first), then build.
+
+Acceptance criteria
+- A delivered capsule with an image, a video and an audio memory returns all three with
+  working URLs. Opening each URL downloads the right file.
+- A token for a capsule that is not delivered still returns 404 with the same body as a
+  bad token.
+- The JSON has no storage_key or bucket name anywhere.
+- e2e test in backend/test/capsules.api.e2e-spec.ts covers media in the open response.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Locally: create a capsule with 1 photo memory and 1 video memory, add a recipient,
+   seal it with an unlock time 1 minute ahead.
+2. Wait for the worker. Copy the "[dev] would send ... link:" line from the server log.
+3. GET that link: memories[].media[] lists both files, each with a url.
+4. Open each url in a browser: the photo and the video play/download.
+5. Search the response for "storage" or the bucket name: nothing is found.
+6. GET /open/<random 43 chars>: 404, same body as before.
+```
+
+**Additional Information**
+
+```text
+Depends on: nothing. Do this first; Backend-24's page needs it.
+Migration: yes, one (function replacement only, no table change). Take the next slot in §4.
+Files: backend/src/db/migrations/0016_recipient_opens_capsule.sql (current function),
+backend/src/capsules/capsules.service.ts open(), backend/src/storage/storage.service.ts.
+Not in scope: media on replies (capsule_replies.media_asset_id) needs an anonymous upload
+flow; that is Backend-26.
+```
+
+---
+
+#### Backend-23 · Send the capsule link by email (Resend) and set OPEN_LINK_BASE_URL
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-23] Capsule delivery email through MailService (Resend/SMTP) + OPEN_LINK_BASE_URL` | Akshara Peraka | High | 10:00 | `backend,worker,capsules,email,delivery` |
+
+**Description**
+
+```text
+Goal
+When a capsule unlocks, the recipient actually receives an email with a link they can open.
+
+Today
+backend/src/worker/delivery.gateway.ts send() is a stub:
+- development: logs the link and reports success (the capsule is marked delivered and the
+  sender is told so, but nothing was sent)
+- production: throws "No delivery provider is configured", so every job fails and retries
+- sms / whatsapp: fails with channel_not_implemented (stays that way in this ticket)
+MailService already sends sign-in codes through SMTP or Resend (RESEND_API_KEY, MAIL_FROM).
+
+Changes
+1. Email channel: DeliveryGateway.send() for channel "email" sends through MailService.
+   Add MailService.sendCapsuleDelivery(...). Do not add a second Resend client.
+2. The gateway needs the recipient's email and name, plus the sender's name and the capsule
+   title. Pass them in DeliveryMessage; the handler's recipients query already joins
+   capsule_recipients and capsules.
+3. Email content (HTML + plain text):
+   - Subject: "<Sender name> left you a message" (or with the capsule title)
+   - Body: who it is from, the title, one "Open your capsule" button -> the link.
+   - Do NOT put the sender's note or any media in the email. The link is the only way in.
+4. Return providerMessageId from Resend. A provider error returns ok:false with the
+   provider's error code, so the existing retry and the "couldn't deliver" notice work.
+5. Production rule, as MailService does for codes: if no mail transport is configured,
+   keep refusing (never mark delivered without sending). Development with no transport keeps
+   today's console fallback.
+6. OPEN_LINK_BASE_URL: set it in the production and local env files and in
+   deploy/ docs. The value is the public page from Backend-24 (decision D-15), e.g.
+   https://<public domain>/open. The worker already refuses to deliver without it in
+   production; keep that.
+7. Push channel: leave as is unless the recipient is a registered user with a device.
+   Note it in the PR; it is not required here.
+8. Never log the raw link/token in production (already the rule; keep it).
+
+Acceptance criteria
+- A sealed capsule addressed to a real email address arrives in that inbox at unlock time,
+  and its button opens the Backend-24 page.
+- A Resend failure (bad key) leaves the attempt "failed" with an error_code, retries next
+  day, and the sender gets "couldn't deliver".
+- A retry sends a new link, and the earlier link stops working (token rotation, existing).
+- Unit tests mock MailService for success and failure; the existing worker e2e still passes.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Set RESEND_API_KEY (test key), MAIL_FROM on the verified domain, and
+   OPEN_LINK_BASE_URL=<Backend-24 page URL>. Restart the API and worker.
+2. Create a capsule, add yourself as recipient by email, seal with unlock 2 minutes ahead.
+3. Within a few minutes the email arrives: correct sender name and title, no note text.
+4. Click the button: the Backend-24 page opens and shows the capsule.
+5. Sender's app: Notifications shows "delivered".
+6. Set a wrong RESEND_API_KEY and repeat: no email, delivery_attempts row is "failed"
+   with an error_code, sender sees "couldn't deliver".
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-24 for the page the link opens (the email can be built and tested against
+the dev API link first). Decision D-15 for the public domain.
+Needs from management: Resend account, verified sending domain (SPF/DKIM), production key.
+No migration.
+Files: backend/src/worker/delivery.gateway.ts, backend/src/worker/capsule-delivery.handler.ts,
+backend/src/mail/mail.service.ts, backend/src/config/env.schema.ts.
+Related tasks: Backend-29 (SES fallback), Backend-28 (SMS/WhatsApp), Backend-31 (push for registered recipients).
+```
+
+---
+
+#### Backend-24 · Public "open capsule" web page with a reply box
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-24] Public web page to open a capsule and reply (no account needed)` | Akshara Peraka | High | 16:00 | `backend,web,capsules,recipient,reply` |
+
+**Description**
+
+```text
+Goal
+The link in the email opens a readable page, on any phone or computer, with no app and no
+account: the sender's message, their photos, videos and audio, and a box to reply.
+
+Today
+The link points at GET /api/v1/open/{token}, which returns raw JSON. No web page exists.
+
+Changes
+1. A public page at <OPEN_LINK_BASE_URL>/{token}. Where it lives is decision D-15.
+   Default: served by the existing Next.js app under a public route that needs no admin
+   sign-in, calling GET /api/v1/open/{token} and POST /api/v1/open/{token}/reply.
+2. Page content, top to bottom:
+   - From <sender name> (avatar if present), capsule title, delivered date
+   - The sender's note
+   - Each memory, in date order: title, date (respect occurredPrecision: "1974" not
+     "1 Jan 1974"), note, then its media: images inline, video and audio with
+     players (use posterUrl/thumbUrl from Backend-22)
+   - Reply box: text, Send, then a "Sent" confirmation. Rate-limit friendly: disable the
+     button while sending.
+3. Signed URLs expire (Backend-22). If a media request fails, re-fetch GET /open/{token} once
+   and retry, so a page left open still works.
+4. Unknown, revoked or not-yet-delivered token: one friendly "This link is not available"
+   page (do not say which case it is; the API already returns a flat 404).
+5. Security and privacy:
+   - noindex, nofollow (meta + X-Robots-Tag); no third-party scripts or analytics.
+   - Referrer-Policy: no-referrer, so the token does not leak in the Referer header.
+   - The token is never written to logs or analytics.
+6. Mobile first: readable on a small phone; works on desktop.
+7. Copy is warm and plain; the reader may be a child or grieving.
+
+Acceptance criteria
+- Clicking the link from a delivered email shows the whole capsule with working media
+  on Android Chrome, iPhone Safari and desktop Chrome.
+- A reply sent from the page creates a capsule_replies row and the sender gets the
+  "reply" notification (Backend-15 producer).
+- The first visit sets first_opened_at; later visits do not change it (already in the
+  SQL function; verify end to end).
+- Bad token shows the friendly page, never a stack trace or JSON.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Deliver a capsule with text, a photo, a video and an audio memory (Backend-22, Backend-23).
+2. Open the link on a phone with no app installed and not signed in: everything shows,
+   the video and audio play.
+3. Leave the page open past the signed URL lifetime, then play a video: it still plays.
+4. Type a reply and Send: "Sent" appears. The sender's app shows the reply notification.
+5. Change one character of the token in the URL: the "not available" page appears.
+6. View the page source / response headers: noindex and Referrer-Policy: no-referrer
+   are present; there are no third-party scripts.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-22 (media in the response). Backend-23 sends the link that opens this page.
+Decision: D-15 (where the page is hosted and on which public domain).
+No migration.
+Files: backend/src/capsules/capsules.controller.ts (CapsuleOpenController, @Public),
+admin/ (Next.js 16, if D-15 = default). Check CORS for the page's origin if it is not
+same-origin with the API.
+Related tasks: Backend-25 (sender's replies list), Backend-26 (media in replies), and UserStory-05 (Android
+app links for /open/{token}).
+```
+
+---
+
+### UserStory-02 · Sender reads replies
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-02] Sender reads every reply to a delivered capsule, with any photo or voice note` | Akshara Peraka | High | MandM-Release-2 | — | `user-story,capsules,replies` |
+
+**Description**
+
+```text
+As a sender,
+I want to read every reply my recipients send, with any photo or voice note,
+so that a capsule can start a conversation rather than end one.
+
+Acceptance criteria
+- Capsule detail shows each reply: who wrote it, when, the text and any media.
+- A recipient can attach one photo or voice note to a reply from the web page.
+- Only the capsule's owner can read its replies.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Deliver a capsule; reply twice from the web page, once with a photo.
+2. Open the capsule in the app as the sender: both replies show, newest first; the photo opens.
+3. Sign in as another user in the same vault: the replies are not visible.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-25 (06:00), Backend-26 (12:00), Mobile-12 (08:00). Total 26:00.
+Depends on: UserStory-01 (replies are sent from its web page).
+Estimate left empty: the tasks carry the hours.
+```
+
+The task cards for this story follow.
+
+
+#### Backend-25 · Sender's replies list API
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-25] GET /capsules/{id}/replies: the sender reads replies` | Akshara Peraka | High | 06:00 | `backend,capsules,replies` |
+
+**Description**
+
+```text
+Goal
+The sender can read replies in the app. Today a reply only reaches them as notification
+text (worker/notifications/capsule-replies.producer.ts); there is no endpoint to list them.
+
+Changes
+1. GET /capsules/{id}/replies, owner only (row-level security, same as GET /capsules/{id}).
+   Each item: id, recipient { id, name, memberId }, body, media (url, thumbUrl, kind,
+   signed like every other screen), createdAt. Newest first, cursor pagination.
+2. Add replyCount to GET /capsules/{id} and the capsule list.
+3. The reply notification's deepLink still opens the capsule; the app then loads this list.
+4. Postman first: folder "3b · Mobile API — capsules".
+
+Acceptance criteria
+- The owner sees all replies; another user in the same vault gets 404.
+- Replies with media return a working signed URL and no storage key.
+- e2e test for owner, non-owner and empty list.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Deliver a capsule and post two replies through POST /open/{token}/reply.
+2. As the sender: GET /capsules/{id}/replies returns both, newest first, with the recipient's name.
+3. As another user: the same call returns 404.
+```
+
+**Additional Information**
+
+```text
+Depends on: nothing (replies can already be posted). No migration expected.
+Files: backend/src/capsules/, backend/src/db/schema/promises.ts (capsule_replies).
+```
+
+---
+
+#### Backend-26 · Photo or voice note in a reply
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-26] Reply with one photo or voice note, uploaded by token (no account)` | Akshara Peraka | Normal | 12:00 | `backend,capsules,replies,media,migration` |
+
+**Description**
+
+```text
+Goal
+A recipient can attach one photo or voice note to their reply from the web page.
+
+Today
+capsule_replies.media_asset_id exists, but the recipient has no session and so cannot upload:
+every upload (POST /uploads) needs a signed-in user, and media_assets.memory_id and owner_id
+are NOT NULL.
+
+Changes
+1. POST /open/{token}/uploads and POST /open/{token}/uploads/{id}/complete: the token is the
+   credential, through a SECURITY DEFINER function that checks the capsule is delivered or
+   opened. Same direct-to-storage presigned flow as /uploads.
+2. Limits: image or audio only, one per reply, size cap (e.g. 15 MB image, 5 minutes audio),
+   a per-token rate limit.
+3. Schema: let a media asset belong to a reply instead of a memory (nullable memory_id with a
+   CHECK that exactly one owner is set, or a separate reply_media table). Decide with the
+   database reviewer; keep RLS intact.
+4. The asset is stored in the SENDER's vault and counts against the sender's storage.
+5. POST /open/{token}/reply accepts mediaId only for an asset uploaded with the same token.
+6. Backend-24 page: add the attach button.
+
+Acceptance criteria
+- A reply with a photo shows the photo in Backend-25's list.
+- A mediaId uploaded with another token is refused.
+- Oversized or wrong-type files are refused before upload.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Open a delivered capsule's web page, attach a photo, send the reply.
+2. As the sender, GET /capsules/{id}/replies: the reply has the photo.
+3. Call POST /open/{tokenA}/reply with a mediaId uploaded under tokenB: refused.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-24 (the page), Backend-25 (to see the result).
+Migration: yes. Take the next slot in §4.
+```
+
+---
+
+### UserStory-03 · Sender changes the unlock date after sealing
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-03] Sender changes a sealed capsule's unlock date while it is still editable, and delivery moves with it` | Akshara Peraka | High | MandM-Release-2 | — | `user-story,capsules,bug` |
+
+**Description**
+
+```text
+As a sender,
+I want to change the unlock date of a sealed capsule while it is still editable,
+so that I can fix a wrong date without cancelling and starting again.
+
+Acceptance criteria
+- Inside the editable window, a new date is saved AND the delivery moves to that date.
+- After the window closes, the date cannot be changed (as today).
+- A capsule that is delivering or delivered can never be rescheduled.
+
+Note: today the backend accepts the new date but the delivery keeps the old date (a bug).
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Seal a capsule with unlock tomorrow.
+2. In the app, while "Editable until" is in the future, change the date to 5 minutes from now.
+3. The capsule is delivered at the new time, not tomorrow.
+4. After the editable window closes, the app no longer offers "Change date".
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-27 (06:00), Mobile-13 (04:00). Total 10:00.
+Release Backend-27 and Mobile-13 together: the app must not offer the change before the backend moves the delivery.
+```
+
+The task cards for this story follow.
+
+
+#### Backend-27 · Move the scheduled delivery when the unlock date changes
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-27] PATCH /capsules/{id}: changing unlockAt on a sealed capsule reschedules its delivery` | Akshara Peraka | High | 06:00 | `backend,capsules,worker,bug` |
+
+**Description**
+
+```text
+Goal
+Fix a real bug: the date and the delivery can disagree.
+
+Today
+capsule_freeze() (migration 0005) allows unlock_at to change on a sealed capsule while
+now() <= editable_until. CapsulesService.update() writes the new unlock_at, but the pending
+scheduled_jobs row (kind capsule delivery, created by seal()) keeps its old run_at.
+Result: an earlier new date is ignored until the old run_at; a later new date makes the
+worker claim the job early, fail it as "in the future" and retry a day later.
+
+Changes
+1. In update(), in the same transaction: when the capsule is sealed and unlock_at changed,
+   UPDATE the pending scheduled_jobs row's run_at to the new unlock_at. If no pending job
+   exists (e.g. it was cancelled), create one, exactly as seal() does.
+2. The new date must be in the future; editable_until must also shrink so it never outlives
+   the new unlock (same LEAST rule seal() uses).
+3. Refuse with 409 if the job is already running, or the capsule is delivering/delivered.
+4. Audit log entry: capsule.rescheduled with old and new dates.
+5. Notifications or reminders tied to the old date move with it (check Backend-15 producers).
+
+Acceptance criteria
+- Sealed capsule, editable window open: change the date to 5 minutes ahead; it is
+  delivered at the new time, not the old one.
+- After the window closes: 400, as today.
+- e2e test for earlier, later and refused cases.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Create and seal a capsule with unlock tomorrow. Note scheduled_jobs.run_at.
+2. PATCH unlockAt to 3 minutes from now. scheduled_jobs.run_at now equals it.
+3. Wait: the capsule is delivered within the worker's tick after that time.
+4. Repeat with a date further out: no delivery attempt happens before the new date.
+```
+
+**Additional Information**
+
+```text
+Depends on: nothing. No migration expected.
+Files: backend/src/capsules/capsules.service.ts (update, seal),
+backend/src/db/migrations/0005_freezing_ghost_rider.sql (capsule_freeze),
+backend/src/worker/job-queue.service.ts.
+```
+
+---
+
+### UserStory-04 · Capsule reaches people without email, or when email is down
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-04] Capsule is delivered by SMS or WhatsApp, and email falls back to a second provider` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,delivery,sms,whatsapp,email` |
+
+**Description**
+
+```text
+As a sender,
+I want my capsule to reach someone by SMS or WhatsApp if that is how they are reachable,
+and to still arrive if the email provider is having a bad day,
+so that a capsule is never lost because of one channel.
+
+Acceptance criteria
+- A recipient with preferred channel SMS or WhatsApp receives the link on that channel.
+- If Resend fails, the email is sent through Amazon SES before the attempt is marked failed.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Add a recipient by phone with channel SMS; seal with unlock in 2 minutes: the SMS arrives with the link.
+2. Repeat with WhatsApp.
+3. Break the Resend key and deliver to an email recipient: it still arrives, through SES.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-28 (12:00), Backend-29 (06:00). Total 18:00.
+Mobile: none.
+Blocked by: D-4 (SMS provider), Backend-09 (SmsService, was BE-09), DLT and WhatsApp template approvals, an SES account.
+```
+
+The task cards for this story follow.
+
+
+#### Backend-28 · SMS and WhatsApp delivery
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-28] Capsule delivery over SMS and WhatsApp` | Akshara Peraka | Normal | 12:00 | `backend,worker,delivery,sms,whatsapp` |
+
+**Description**
+
+```text
+Goal
+Replace channel_not_implemented in DeliveryGateway with real sending.
+
+Changes
+1. sms: send through SmsService (Backend-09) using a DLT-approved capsule template (India).
+2. whatsapp: send through the chosen provider's WhatsApp Business API with an approved
+   template that carries the link.
+3. providerFor() returns the real provider name; errors map to error_code for retries.
+4. Message text: sender name + link only. Never the note or media.
+5. The recipient's phone is validated when the recipient is added (E.164).
+
+Acceptance criteria
+- A test number receives the SMS and the WhatsApp message, and the link opens Backend-24.
+- A provider failure leaves the attempt failed with an error_code and retries next day.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Add a recipient with your phone and preferred channel sms. Seal with unlock in 2 minutes.
+2. The SMS arrives with the link; the link opens the capsule page.
+3. Repeat with whatsapp.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-09 (SmsService), D-4 (provider), Backend-24 (page).
+Needs from management: DLT template for the capsule message, WhatsApp Business account and template approval.
+No migration.
+```
+
+---
+
+#### Backend-29 · Amazon SES fallback for delivery email
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-29] Delivery email falls back to Amazon SES when Resend fails` | Akshara Peraka | Low | 06:00 | `backend,worker,email,delivery` |
+
+**Description**
+
+```text
+Goal
+One provider's outage must not stop a capsule (the plan in delivery.gateway.ts comments).
+
+Changes
+1. MailService: SES transport (SMTP credentials or the AWS SDK), configured by env.
+2. For capsule delivery email: try Resend; on a provider error (not a bad address), try SES.
+3. Record the provider that actually sent in delivery_attempts.provider.
+4. Never send twice: only fall back when the first provider clearly did not accept the message.
+
+Acceptance criteria
+- With a broken Resend key and a working SES config, the email still arrives, and
+  delivery_attempts.provider is "ses".
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Set a wrong RESEND_API_KEY and valid SES settings. Deliver a capsule: it arrives via SES.
+2. Remove SES settings too: the attempt is failed and retried, as in Backend-23.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-23. Needs an AWS account with SES out of sandbox and a verified domain. No migration.
+```
+
+---
+
+### UserStory-05 · Recipient who has the app sees capsules sent to them
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-05] Recipient with the app sees received capsules, opens email links in the app, and gets a push` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,capsules,recipient,push,deeplink` |
+
+**Description**
+
+```text
+As a recipient who uses the app,
+I want capsules sent to me to appear in the app and to get a push notification when one unlocks,
+so that I do not depend on finding an email.
+
+Acceptance criteria
+- A signed-in user whose verified email or phone matches a recipient sees that capsule in a
+  "Received" list once it is delivered, never before.
+- Tapping the email link on a phone with the app opens the capsule in the app.
+- A push arrives on unlock for recipients who have the app; tapping it opens the capsule.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Send a capsule to the email of a test account that is signed in on a phone.
+2. Before unlock: the Received list is empty.
+3. At unlock: a push arrives; tapping it opens the capsule with all its media.
+4. Tap the link in the email on the same phone: the app opens the capsule.
+5. Reply from the app: the sender sees it.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-30 (14:00), Backend-31 (10:00), Mobile-14 (16:00), Mobile-15 (06:00), Mobile-16 (10:00). Total 56:00.
+Blocked by: D-16 (how a recipient is matched to an account), D-15 (domain for app links),
+Firebase project and APNs key, release signing for app links.
+Estimate left empty: the tasks carry the hours, and the total is over the 23:45 limit.
+```
+
+The task cards for this story follow.
+
+
+#### Backend-30 · Received capsules for signed-in recipients
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-30] GET /me/received-capsules and open by session` | Akshara Peraka | Normal | 14:00 | `backend,capsules,recipient,migration` |
+
+**Description**
+
+```text
+Goal
+Link a recipient row to a user account so a capsule shows up in that user's app.
+
+Changes
+1. Matching rule (D-16): a recipient belongs to a user when the user's VERIFIED email or phone
+   equals the recipient's, or when the user opens the capsule's link while signed in and
+   confirms "save to my account".
+2. capsule_recipients.user_id (nullable) set by that rule; a SECURITY DEFINER function or
+   policy so the recipient can read only delivered/opened capsules addressed to them.
+3. GET /me/received-capsules: delivered/opened capsules, sender name and avatar, title,
+   deliveredAt, openedAt, cover (Backend-32).
+4. GET /me/received-capsules/{id}: same content as GET /open/{token} (Backend-22), records opening.
+5. POST /me/received-capsules/{id}/reply: same as the token reply.
+6. A sealed but not yet delivered capsule is never visible to the recipient, not even its title.
+
+Acceptance criteria
+- A user whose email matches a recipient sees the capsule only after delivery.
+- A user with an unverified matching email sees nothing.
+- e2e tests for match by email, match by "save to my account", and early access refused.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Send a capsule to an email that has an account. Before unlock: received list is empty.
+2. After delivery: the capsule is in the list and opens with its media.
+3. Reply from the app: the sender gets the reply.
+```
+
+**Additional Information**
+
+```text
+Blocked by: D-16 (how a recipient is matched to an account).
+Migration: yes. Take the next slot in §4. Needs the database reviewer for RLS.
+```
+
+---
+
+#### Backend-31 · Device registration and push to recipients who have the app
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-31] Device registration API + push to a registered recipient on delivery (FCM / APNs)` | Akshara Peraka | Normal | 10:00 | `backend,worker,push,delivery` |
+
+**Description**
+
+```text
+Goal
+Recipients matched to an account (Backend-30) get a push when their capsule arrives.
+
+Changes
+0. Device registration: POST /me/devices (token, pushProvider, platform, appVersion) and
+   DELETE /me/devices/{id}. The devices table exists, but there is no endpoint today, so
+   no app can register for push. The app (Mobile-16) calls it after sign-in and on sign-out.
+1. PushService: FCM for Android, APNs for iOS, using the devices table's push tokens.
+2. On delivery, for each recipient with a user_id: send a push in addition to their channel.
+   The push carries mm://received-capsules/{id}, never the token or the content.
+3. Dead push tokens are removed when the provider says so.
+4. Push is an extra; the email/SMS attempt still decides "delivered".
+
+Acceptance criteria
+- A matched recipient's phone shows the push; tapping it opens the capsule in the app.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Sign in on a test phone as a matched recipient. Deliver a capsule to that user.
+2. The push arrives; tapping it opens the capsule.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-30. Needs Firebase project keys and an APNs key. No migration expected:
+the devices table already has device_token, push_provider, platform and failure_count.
+```
+
+---
+
+### UserStory-06 · Capsule cover photo on Home and Calendar
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-06] Each capsule shows a cover photo on Home, in the Calendar and in the capsule list` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,capsules,home,calendar` |
+
+**Description**
+
+```text
+As a sender,
+I want each capsule to show a cover photo on Home, in the Calendar and in my capsule list,
+so that I can recognise it at a glance.
+
+Acceptance criteria
+- A capsule shows the cover I picked, or the first memory's cover if I picked none.
+- Capsules with no media show the existing placeholder.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Create a capsule with two photo memories: Home, Calendar and the list show the first photo.
+2. Choose the second photo as cover: all three places show it after refresh.
+3. A capsule with no photos shows the placeholder.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-32 (06:00), Mobile-17 (06:00). Total 12:00.
+Needs one migration (slot 7).
+```
+
+The task cards for this story follow.
+
+
+#### Backend-32 · Capsule cover photo in Home, Calendar and lists
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-32] capsules.cover_media_id + coverUrl in upcoming moments, calendar and capsule APIs` | Akshara Peraka | Normal | 06:00 | `backend,capsules,home,calendar,migration` |
+
+**Description**
+
+```text
+Goal
+Home and Calendar show a capsule's photo. Today capsules have no cover field and these APIs
+return none.
+
+Changes
+1. Migration: capsules.cover_media_id (nullable, FK media_assets, ON DELETE SET NULL).
+   Allowed to change even after sealing (it is presentation, not the message): exclude it
+   from capsule_freeze().
+2. PATCH /capsules/{id} accepts coverMediaId; it must be media from a memory in the capsule.
+3. When cover_media_id is null, fall back to the first memory's cover (by occurred_at).
+4. Return coverUrl / coverThumbUrl (signed) in: GET /capsules, GET /capsules/{id},
+   upcoming moments (Backend-06), calendar occurrences (Backend-11).
+5. Postman examples for each changed response.
+
+Acceptance criteria
+- Upcoming moments and calendar items of type capsule include a working coverThumbUrl.
+- Setting a cover from outside the capsule is refused.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Create a capsule with a photo memory. GET /moments/upcoming: the capsule item has a cover URL.
+2. PATCH coverMediaId to another photo in the capsule: the cover changes everywhere.
+3. PATCH coverMediaId to a photo not in the capsule: 400.
+```
+
+**Additional Information**
+
+```text
+Migration: yes. Take the next slot in §4.
+Files: capsules, moments and calendar services; 0005_freezing_ghost_rider.sql (capsule_freeze).
+```
+
+---
+
+### UserStory-07 · Add a person's photo straight from the camera or gallery
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-07] User sets a person's profile photo from the camera or gallery without creating a memory` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,people,media` |
+
+**Description**
+
+```text
+As a user,
+I want to set a person's profile photo by picking or taking a picture,
+so that I do not have to create a memory first.
+
+Acceptance criteria
+- On the person form I pick a photo; it uploads and becomes the avatar.
+- The photo does not appear as a memory in the timeline.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Edit a person and choose a photo from the gallery; save.
+2. The photo shows in the People list, person detail and the capsule person picker.
+3. The timeline has no new memory.
+4. Remove the photo: the placeholder returns.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-33 (08:00), Mobile-18 (06:00). Total 14:00.
+Needs one migration (slot 8).
+```
+
+The task cards for this story follow.
+
+
+#### Backend-33 · Direct upload for a person's profile photo
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-33] Upload an avatar for a person without creating a memory` | Akshara Peraka | Normal | 08:00 | `backend,people,media,migration` |
+
+**Description**
+
+```text
+Goal
+Today members.avatar_media_id must point at an existing media asset, and every media asset
+must belong to a memory (media_assets.memory_id is NOT NULL). So the only way to set a photo is
+to create a memory first.
+
+Changes
+1. Uploads gain a purpose: "memory" (today) or "avatar". An avatar asset has no memory.
+   Schema: make media_assets.memory_id nullable with a CHECK (purpose = 'avatar' OR memory_id
+   IS NOT NULL), or a separate avatar table. Decide with the database reviewer.
+2. POST /uploads with purpose avatar: image only, small size cap, thumbnail generated.
+3. PATCH /members/{id} with avatarMediaId accepts an avatar asset from the same vault.
+4. Avatar assets never appear in the timeline, search or memory counts.
+5. Replacing an avatar soft-deletes the old asset.
+6. Optional, same pattern: users/me avatar if it has the same limitation.
+
+Acceptance criteria
+- A member's photo can be set with two calls (upload, then PATCH), no memory created.
+- GET /members/{id} returns a working avatarUrl.
+- The timeline and memory counts are unchanged.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. POST /uploads purpose avatar, upload a JPEG, complete it.
+2. PATCH /members/{id} with that avatarMediaId. GET the member: avatarUrl works.
+3. GET the timeline: no new memory.
+```
+
+**Additional Information**
+
+```text
+Migration: yes. Take the next slot in §4.
+Files: backend/src/archive/ (uploads), backend/src/people/members.service.ts (assertMedia),
+backend/src/db/schema/archive.ts.
+```
+
+---
+
+### Carried-over stories (from #2611.02)
+
+The tasks under these stories already exist in the portal with their old IDs (BE-02, BE-09, BE-14, BE-16, BE-17, MOB-02). Their cards stay in §5. Move those tickets to MandM-Release-2 in the portal; do not create them again.
+
+### UserStory-08 · Sign in with a phone number
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-08] User signs in with a phone number and an SMS code` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,auth,otp,sms,carried-over` |
+
+**Description**
+
+```text
+As a user,
+I want to sign in with my phone number and an SMS code,
+so that I can use the app without an email address.
+
+Acceptance criteria
+- The sign-in screen accepts a phone number; a 6-digit code arrives by SMS.
+- Entering the code signs the user in; wrong or expired codes are refused as for email.
+- Which channels are offered is controlled by .env on the backend.
+
+Carried over from milestone #2611.02.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. With phone sign-in enabled, enter your mobile number: an SMS code arrives within 30 seconds.
+2. Enter the code: you are signed in.
+3. Enter a wrong code 5 times: further attempts are refused.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story (existing tickets, cards in §5; move them to this milestone in the portal):
+Backend-02 (14:00, was BE-02), Backend-09 (08:00, was BE-09), Mobile-02 (12:00, was MOB-02). Total 34:00.
+Blocked by: D-3, D-4, and an SMS provider account with DLT registration.
+Today sign-up already stores a mobile number, but there is no phone code and no SmsService.
+```
+
+---
+
+### UserStory-09 · Prepare for an occasion
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-09] Sender sees what is prepared for an occasion: voice note, card, video, gift` | Omsai | Normal | MandM-Release-2 | — | `user-story,home,calendar,occasions,carried-over,needs-decision` |
+
+**Description**
+
+```text
+As a sender,
+I want to see what I have prepared for an occasion (voice note, card, video, gift),
+so that nothing is forgotten.
+
+Acceptance criteria
+- Home and Calendar show the preparation chips for each upcoming occasion, with their status.
+- The details are defined once decision D-10 is made.
+
+Carried over from milestone #2611.02.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+To be written once D-10 is decided.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-14 (16:00, was BE-14; card in §5). Mobile card to be written after D-10.
+Blocked by: D-10.
+```
+
+---
+
+### UserStory-10 · Public holidays in the calendar
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-10] User sees public holidays in the calendar without adding them` | Omsai | Low | MandM-Release-2 | — | `user-story,calendar,carried-over,needs-decision` |
+
+**Description**
+
+```text
+As a user,
+I want public holidays in my calendar,
+so that I do not have to add them myself.
+
+Acceptance criteria
+- The calendar shows the public holidays for the user's country (rules from D-11).
+- Holidays the user added themselves still show.
+
+Carried over from milestone #2611.02. Today only events of type "festival" appear as holidays.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Open the Calendar for a month with a known public holiday: it shows as a holiday.
+2. A festival event added by the user still shows.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-16 (08:00, was BE-16; card in §5). Mobile: none expected.
+Blocked by: D-11.
+```
+
+---
+
+### UserStory-11 · Search stays fast with a large archive
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-11] Search returns results in under a second with 10,000+ memories` | Omsai | Normal | MandM-Release-2 | — | `user-story,search,performance,carried-over` |
+
+**Description**
+
+```text
+As a user with a large archive,
+I want search to stay fast,
+so that I find a memory in under a second.
+
+Acceptance criteria
+- With 10,000+ memories, a search returns in under 1 second.
+- Results are the same as today.
+
+Carried over from milestone #2611.02. Search still uses ILIKE on search_text.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Load 10,000 memories into a test vault.
+2. Search a word: results return in under 1 second (check the API timing).
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-17 (12:00, was BE-17; card in §5). Mobile: none.
+Needs the database reviewer.
+```
+
+---
+
+### Mobile tasks for MandM-Release-2
+
+> Written for the Android app (`MandM-Android`). If D-9 = separate codebases, create each card twice, `(Android)` and `(iOS)`, as §5 says. **Assign To** is empty until the mobile owners are agreed.
+> Every MOB task here waits for its backend task's **Postman example** (contract first), not for the backend code. Build against the example, then switch to the real API when the BE task is done.
+
+#### Mobile-12 · Replies on capsule detail
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-12] Capsule detail: list the replies recipients sent` | — | High | 08:00 | `mobile,capsules,replies` |
+
+**Description**
+
+```text
+Story: UserStory-02 (sender reads replies).
+
+Goal
+The sender sees every reply to a delivered capsule.
+
+Behaviour
+1. Capsule detail (feature/capsules/ui/CapsuleScreens.kt) gets a "Replies (n)" section for
+   delivered or opened capsules, from GET /capsules/{id}/replies (Backend-25). replyCount comes
+   with the capsule.
+2. Each reply: recipient name, relative time, text. If it has media (Backend-26), show a photo
+   thumbnail (tap for full screen) or an audio player.
+3. Paged list (cursor), pull to refresh, empty state "No replies yet".
+4. A reply notification (deepLink mm://capsules/{id}) opens capsule detail scrolled to replies.
+
+Acceptance criteria
+- Replies show newest first with the right names; a photo reply opens full screen.
+- Drafts and sealed (not delivered) capsules show no replies section.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Deliver a capsule and send two replies from the web page (Backend-24), one with a photo.
+2. Open the capsule in the app: both replies show, the photo opens full screen.
+3. Tap the reply notification: the app opens the capsule at the replies section.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-25 (contract), Backend-26 for media replies (text replies work without it).
+```
+
+---
+
+#### Mobile-13 · Change the unlock date on a sealed capsule
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-13] Allow editing the unlock date while a sealed capsule is still editable` | — | High | 04:00 | `mobile,capsules` |
+
+**Description**
+
+```text
+Story: UserStory-03.
+
+Goal
+Today the app only allows date changes on drafts (CapsuleModels.isDraft). Once Backend-27 moves
+the delivery with the date, allow it on sealed capsules too, inside the editable window.
+
+Behaviour
+1. Show "Change date" when state is draft, OR state is sealed and editableUntil is in the
+   future. Show "Editable until <date, time>" next to it.
+2. The picker only allows future dates. After saving, show "Now opens on <new date>".
+3. A 400 (window closed) or 409 (already delivering) shows a clear message and refreshes the
+   capsule.
+4. Unit test: the rule for when the button is shown (draft / sealed in window / sealed after
+   window / delivered).
+
+Acceptance criteria
+- Within the window the date can be changed and the capsule shows the new date.
+- After the window, or once delivering/delivered, the option is hidden.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Seal a capsule. While "Editable until" is in the future, change the date to tomorrow: it saves.
+2. Wait for the window to close (or use a capsule sealed earlier): "Change date" is hidden.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-27. Do not release before Backend-27 is live, or the date and the delivery will disagree.
+Files: feature/capsules/domain/CapsuleModels.kt, feature/capsules/ui/CapsuleViewModels.kt,
+app/src/test/.../CapsuleEditTest.kt.
+```
+
+---
+
+#### Mobile-14 · Received tab and received capsule viewer
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-14] Received capsules: list, open with photos/videos/audio, reply` | — | Normal | 16:00 | `mobile,capsules,recipient,media` |
+
+**Description**
+
+```text
+Story: UserStory-05 (recipient who has the app).
+
+Goal
+A signed-in user sees capsules sent to them and opens them in the app.
+
+Behaviour
+1. A "Received" list (placement per design; e.g. a tab on the Capsules screen) from
+   GET /me/received-capsules (Backend-30): sender name and avatar, title, cover (Backend-32),
+   delivered date, an "unopened" dot.
+2. The capsule viewer, built as a shared component (Mobile-15 reuses it):
+   - From <sender>, title, sender's note
+   - Memories in date order: title, date (respect occurredPrecision), note, media:
+     images (zoomable), video player, audio player
+   - Signed URLs expire: on a media load error, reload the capsule once and retry.
+3. Reply box at the bottom: POST /me/received-capsules/{id}/reply. Show "Sent".
+4. Opening records the open on the server (the GET does it); clear the unopened dot.
+5. Accessibility: content descriptions on media; text scales with system font size.
+
+Acceptance criteria
+- Only delivered capsules appear; each opens with all its media playable.
+- A reply sent from the app reaches the sender (Mobile-12 shows it).
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Send a capsule to the email of a test account; wait for delivery.
+2. Sign in as that account: the capsule is in Received with an unopened dot.
+3. Open it: note, photos, video and audio all work. Send a reply: "Sent".
+4. As the sender: the reply shows on capsule detail.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-30 (blocked by D-16), Backend-22 (media shape), Backend-32 for covers (optional).
+Needs a design for the Received list and the viewer.
+```
+
+---
+
+#### Mobile-15 · Open the email link in the app (Android App Links)
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-15] App Links: https://<domain>/open/{token} opens the capsule in the app` | — | Normal | 06:00 | `mobile,capsules,recipient,deeplink` |
+
+**Description**
+
+```text
+Story: UserStory-05.
+
+Goal
+If the recipient has the app, tapping the email link opens the capsule in the app instead
+of the browser. Without the app, the link still opens the web page (Backend-24).
+
+Behaviour
+1. AndroidManifest.xml: an intent-filter with android:autoVerify="true" for
+   https://<D-15 domain>/open/* on MainActivity. Today there is only the launcher filter.
+2. DeepLinks.parse (core/navigation/MainGraph.kt) accepts this form and extracts the token.
+   Validate the token shape; reject anything else, as the existing tests do.
+3. Open the Mobile-14 viewer in "token mode": GET /open/{token} and POST /open/{token}/reply.
+   No sign-in needed. Do not store the token anywhere (no DataStore, no logs, no analytics).
+4. If signed in, offer "Save to my account" (Backend-30 / D-16).
+5. Invalid or early token: the same friendly "This link is not available" message as the web.
+6. Tests in DeepLinksTest for valid, malformed and foreign-domain links.
+
+Acceptance criteria
+- With the app installed, the email link opens the capsule in the app without sign-in.
+- Without the app, the same link opens the web page.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Install a build; deliver a capsule to your email.
+2. Tap the link in the email on the phone: the app opens the capsule.
+3. Uninstall the app and tap again: the web page opens.
+4. adb shell am start -a android.intent.action.VIEW -d "https://<domain>/open/bad": the app shows "not available".
+```
+
+**Additional Information**
+
+```text
+Depends on: D-15 (the domain), Backend-22, Mobile-14 (viewer).
+Backend/web side: the domain must serve /.well-known/assetlinks.json with the app's package
+name and release signing SHA-256 (add it with Backend-24). Needs release signing to exist.
+```
+
+---
+
+#### Mobile-16 · Push notifications (FCM)
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-16] Push: register the device with FCM and open the right screen on tap` | — | Normal | 10:00 | `mobile,push,notifications` |
+
+**Description**
+
+```text
+Story: UserStory-05 (and every notification type from Backend-15).
+
+Goal
+The app receives push notifications. Today there is no Firebase in the project.
+
+Behaviour
+1. Add Firebase Cloud Messaging (google-services.json per build type, not committed if it
+   holds secrets per team rules).
+2. Android 13+: ask for POST_NOTIFICATIONS at a sensible moment (after sign-in, with an
+   explanation), not on first launch.
+3. Register the FCM token with the backend after sign-in and whenever it changes
+   (POST /me/devices from Backend-31); unregister on sign-out.
+4. On tap, follow the payload's deep link: mm://received-capsules/{id} (Mobile-14),
+   mm://capsules/{id} (existing), and the other forms DeepLinks.parse already handles.
+5. Notification channels: capsules, replies, reminders, so users can mute each in system settings.
+
+Acceptance criteria
+- After sign-in, the device appears in the backend's devices table.
+- A capsule delivered to this user shows a push; tapping it opens the capsule.
+- Sign-out removes the device; no further pushes arrive.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Sign in on a test phone and allow notifications.
+2. Deliver a capsule to that user: a push arrives within a minute; tap it: the capsule opens.
+3. Sign out and deliver another: no push.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-31 (push sending and the device registration endpoint).
+Needs: the Firebase project (shared with the backend's FCM key).
+```
+
+---
+
+#### Mobile-17 · Capsule cover photo on Home, Calendar and the capsule list
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-17] Show capsule covers; let the sender pick the cover` | — | Normal | 06:00 | `mobile,capsules,home,calendar` |
+
+**Description**
+
+```text
+Story: UserStory-06.
+
+Behaviour
+1. Show coverThumbUrl on capsule items in Home upcoming moments (feature/home), the Calendar
+   (feature/calendar, month and list) and the capsule list. Placeholder when null.
+   Use the blurhash, if present, while loading.
+2. Capsule detail: "Choose cover" opens a grid of the capsule's photos; selecting one sends
+   PATCH /capsules/{id} with coverMediaId. Allowed after sealing (Backend-32 excludes it from the freeze).
+3. Cache images; never log or persist signed URLs beyond the image cache.
+
+Acceptance criteria
+- A capsule with photos shows a cover on Home, Calendar and the list.
+- Picking another photo updates the cover everywhere after refresh.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Create a capsule with two photo memories: Home shows the first photo as the cover.
+2. Choose the second photo as cover: Home, Calendar and the list all show it.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-32.
+```
+
+---
+
+#### Mobile-18 · Person photo from the camera or gallery
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-18] Person form: pick or take a profile photo and upload it` | — | Normal | 06:00 | `mobile,people,media` |
+
+**Description**
+
+```text
+Story: UserStory-07.
+
+Behaviour
+1. On the add/edit person form (feature/people/ui/PeopleScreens.kt): tap the avatar ->
+   "Take photo" / "Choose from gallery" / "Remove photo". Use the system Photo Picker
+   (no storage permission needed).
+2. Square crop, resize to e.g. 1024 px, JPEG.
+3. Upload with purpose "avatar" through the existing upload pipeline
+   (feature/capsules/data/UploadPipeline.kt), then PATCH /members/{id} with avatarMediaId.
+4. Show progress; on failure keep the old photo and offer retry.
+5. The new photo shows in the People list, person detail, the capsule person picker and Home.
+
+Acceptance criteria
+- A photo can be set without creating a memory, and no memory appears in the timeline.
+- Remove photo clears it everywhere.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Edit a person, choose a gallery photo, save: the avatar shows in the list and detail.
+2. Check the timeline: no new memory.
+3. Remove photo: the placeholder returns.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-33.
+```
+
+---
+
+#### Mobile work for the carried-over stories
+
+| Story | Mobile task | Note |
+| --- | --- | --- |
+| UserStory-08 phone sign-in | **Mobile-02** (existing card in §5) | Still blocked by D-3 and the Backend-02 contract. Move it to this milestone. |
+| UserStory-09 occasion preparation | card to be written | Waits for D-10; the chips and buttons cannot be designed until the model exists. |
+| UserStory-10 holidays | none | Calendar already shows `holiday` items; no app change expected. |
+| UserStory-11 search speed | none | Same API, faster. |
+
+---
+
 ## 6. AI agents for the development workflow
 
 **Goal:** each developer's Claude Code gets the same specialists, defined in files committed to the repo, so the agents follow this project's rules (row-level security, one migration at a time, never touching `mm_prod`) without being told every time.
@@ -1767,6 +3270,8 @@ New requirement / screenshot
 
 Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 
+> **Open backend work for the next release** (BE-02, BE-09, BE-14, BE-16, BE-17 carried over, plus new Backend-22 to Backend-33) is tracked in [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks) with its own status board. BE-08 (`3b7cc15`) and BE-15 (`e4df80b`) were found merged on 2026-12-03.
+
 | Ticket | Title                                      | Owner   | Priority | Estimate | Status     | Blocked by              |
 | ------ | ------------------------------------------ | ------- | -------- | -------: | ---------- | ----------------------- |
 | BE-01  | Access + refresh tokens, 7-day idle        | Akshara | High     |    16:00 | ✅ done 11-13 | —                     |
@@ -1777,12 +3282,12 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | BE-10  | Events API                                 | Akshara | High     |    08:00 | ✅ done 11-17 | —                     |
 | BE-02  | OTP email / phone via `.env`               | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                     |
 | BE-09  | SMS provider integration                   | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, BE-02              |
-| BE-08  | Admin users & sessions API                 | Akshara | Normal   |    08:00 | todo       | —                       |
+| BE-08  | Admin users & sessions API                 | Akshara | Normal   |    08:00 | ✅ done 11-18 | —                     |
 | BE-07  | Search (people, memories, dates)           | Subbu   | Normal   |    12:00 | ✅ done 11-17 | —                     |
 | BE-11  | Calendar API                               | Subbu   | High     |    12:00 | ✅ done 11-17 | —                     |
 | BE-12  | Notification centre API                    | Subbu   | High     |    08:00 | ✅ done 11-17 | —                     |
 | BE-13  | Nickname, location, counts, avatar         | Subbu   | High     |    06:00 | ✅ done 11-17 | —                     |
-| BE-15  | Notification producers (worker)            | Omsai   | High     |    16:00 | todo       | —                       |
+| BE-15  | Notification producers (worker)            | Omsai   | High     |    16:00 | ✅ done 12-01 | —                     |
 | BE-17  | Fast memory search at scale                | Omsai   | Normal   |    12:00 | todo       | DB review               |
 | BE-14  | Occasion preparation                       | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                    |
 | BE-16  | Built-in holidays                          | Omsai   | Low      |    08:00 | ⛔ blocked | D-11                    |
@@ -1827,3 +3332,8 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-11-16 | Commercial model re-run on the finalized plans with in-app billing (15% App Store / Google Play fee): break-even 483,000 users, month 32, ~$610K capital, 46% gross margin. Old-plan history removed from the blueprint, client docs, decks and the architecture artifact. Payments are in-app through the stores; the billing tickets, when written, should build on that. |
 | 2026-11-17 | Status brought up to date with `main`. **Done, all by Akshara:** BE-01 (`5b465bd`), BE-05 (`b2d7051`), BE-03 (`3a94f46`), BE-06 (`cb4256f`), BE-04 (`f2b3fd8`). BE-04, BE-05 and BE-06 were reassigned from Omsai to Akshara Peraka. New ticket **BE-10 Events API** added for work done in `f2b3fd8` that had no ticket. Decisions D-1 (rolling), D-2 (opaque), D-5 (yes, 14 days) and D-8 (default) are now marked as decided by what was built. Migrations 0018–0022 are recorded in §4. Mobile and admin tickets that waited on those APIs are now `todo`. The Postman location now points at the YAML collection in `Docs/development/Moments & Memories/`. |
 | 2026-11-17 | **Mobile designs received:** Home, Notifications, Search, Calendar (Month, Jump to, List). Audited screen by screen in the new [SCREEN_API_MAP.md](SCREEN_API_MAP.md). **Built:** BE-07 Search (people, memories, dates; no chats), **BE-11** Calendar, **BE-12** Notification centre, **BE-13** nickname / location / memoryCount / avatar / week count, with migration `0023`. 40 new e2e cases; 414 of 414 pass. Found and fixed PostgreSQL JIT adding ~3 s to the calendar and upcoming queries. **New open tickets:** BE-14 occasion preparation, BE-15 notification producers, BE-16 holidays, BE-17 search speed, BE-18 to BE-21 (later releases), MOB-09 to MOB-11. MOB-04, MOB-05 and MOB-06 updated for the designs. Decisions: D-6 settled, D-7 settled for search (Chats tab still open), D-10 to D-14 opened. Omsai now owns BE-14 to BE-17. |
+| 2026-12-03 | **Capsule delivery to the recipient.** Code review found that a sealed capsule reaches nobody: the delivery gateway only logs the link in development and refuses in production, `OPEN_LINK_BASE_URL` is unset with no page behind it, and `app_open_capsule` returns no media. New tickets for Akshara Peraka: **Backend-22** open link returns media with signed URLs (migration slot 6), **Backend-23** delivery email through MailService (Resend) + `OPEN_LINK_BASE_URL`, **Backend-24** public "open capsule" page with a reply box. New decision **D-15** (where the page is hosted). Not ticketed yet: SMS/WhatsApp delivery, Android app links for `/open/{token}`, a sender-side replies list, media in replies. |
+| 2026-12-03 | **Next milestone planned as user stories.** New [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks): stories UserStory-01 to UserStory-11 with every open backend task under them. Backend-22 to Backend-24 moved there from §5. **New backend tasks:** Backend-25 sender's replies list, Backend-26 media in replies, Backend-27 reschedule delivery when the date changes after sealing (a bug: `capsule_freeze()` allows the edit but `scheduled_jobs.run_at` is not moved), Backend-28 SMS/WhatsApp delivery, Backend-29 SES fallback, Backend-30 received capsules for signed-in recipients, Backend-31 push to recipients, Backend-32 capsule cover photo, Backend-33 direct avatar upload. Carried over: BE-02, BE-09, BE-14, BE-16, BE-17. New decision **D-16**. Migration slots 7 to 10 reserved. Status corrected: BE-08 done (`3b7cc15`, 2026-11-18) and BE-15 done (`e4df80b`, 2026-12-01). Mobile task cards were added in the next entry. |
+| 2026-12-03 | Milestone named **MandM-Release-2** (number not assigned yet); §5b renamed to match. **Backend-25 to Backend-33 assigned to Akshara Peraka** (with Backend-22 to Backend-24, all new backend work is hers), along with migration slots 7 to 10. **Backend-31** now also covers device registration (`POST /me/devices`): the `devices` table exists but no endpoint does, so no app could register for push. Estimate 08:00 → 10:00. **New mobile tasks Mobile-12 to Mobile-18** for the stories: replies on capsule detail, editing the date on a sealed capsule, Received tab and viewer, App Links for `/open/{token}`, FCM push, capsule covers, person photo upload. MOB-02 is carried into the milestone for UserStory-08. Mobile owners not yet assigned. |
+| 2026-12-03 | MandM-Release-2 has milestone number **#2612.01**. **User stories rewritten as full ticket cards** matching the portal's story form (Summary, Description, Assign To, Priority, Milestone, Steps To Reproduce, Additional Information, Tags, Estimate left empty, Task Type User Story). Story owners: Akshara Peraka for UserStory-01 to UserStory-08, Omsai for UserStory-09 to UserStory-11. **Renamed in this milestone:** US- → UserStory-, BE- → Backend-, MOB- → Mobile-. The new IDs are renamed everywhere in this file. Tickets from #2611.02 keep their old IDs, and carried-over ones are shown as e.g. Backend-02 (was BE-02). |
+| 2026-12-03 | **Naming rule for task IDs.** New tasks use full names: `Backend-`, `Mobile-`, `Admin-`, `UserStory-`. Existing IDs are not renamed in code, commits, migrations or portal tickets; a mapping line at the top of this file (BE-xx = Backend-xx, MOB-xx = Mobile-xx, ADM-xx = Admin-xx) covers them. §1 "Other rules" updated to match. |
