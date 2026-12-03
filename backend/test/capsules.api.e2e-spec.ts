@@ -8,7 +8,30 @@ import request from 'supertest';
 
 import { AppModule } from '../src/app.module.js';
 import { generateSessionToken, hashToken } from '../src/auth/tokens.js';
+import { StorageService } from '../src/storage/storage.service.js';
 import { connect, disconnect, resetDatabase, type Harness } from './support/database.js';
+
+/**
+ * Signs into opaque URLs and remembers what each one points at.
+ *
+ * Opaque on purpose: a fake that put the key in the URL would make "no storage
+ * key in the response" impossible to assert. The map is what stands in for
+ * "opening the URL downloads the right file".
+ */
+class SigningStorage {
+  readonly signed = new Map<string, { key: string; ttl: number | undefined }>();
+  private n = 0;
+
+  get configured() {
+    return true;
+  }
+
+  async presignDownload(key: string, ttlSeconds?: number) {
+    const url = `https://signed.test/o/${++this.n}?sig=x`;
+    this.signed.set(url, { key, ttl: ttlSeconds });
+    return { url, expiresInSeconds: ttlSeconds ?? 300 };
+  }
+}
 
 /**
  * Capsules, through HTTP.
@@ -25,6 +48,7 @@ import { connect, disconnect, resetDatabase, type Harness } from './support/data
 describe('capsules API', () => {
   let app: INestApplication;
   let harness: Harness;
+  let storage: SigningStorage;
 
   const SENDER = 'meera@example.com';
   const STRANGER = 'nobody@example.com';
@@ -72,9 +96,14 @@ describe('capsules API', () => {
     harness = await connect();
     await resetDatabase(harness.ownerPool);
 
+    storage = new SigningStorage();
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(StorageService)
+      .useValue(storage)
+      .compile();
 
     app = moduleFixture.createNestApplication<NestFastifyApplication>(
       new FastifyAdapter(),
@@ -434,5 +463,223 @@ describe('capsules API', () => {
     await request(app.getHttpServer())
       .get(`/api/v1/vaults/${vaultId}/capsules`)
       .expect(401);
+  });
+
+  // ── the open link carries the media (BE-22) ─────────────────────────────
+
+  describe('media in the open response', () => {
+    let mediaToken: string;
+    let mediaCapsuleId: string;
+    let senderId: string;
+    const keys: Record<string, string> = {};
+    const ids: Record<string, string> = {};
+
+    async function newMemory(title: string, clientId: string): Promise<string> {
+      const res = await request(app.getHttpServer())
+        .post(`/api/v1/vaults/${vaultId}/memories`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title, occurredAt: '2026-04-01T00:00:00Z', clientId })
+        .expect(201);
+      return res.body.id;
+    }
+
+    async function asset(
+      memory: string,
+      name: string,
+      kind: 'image' | 'video' | 'audio',
+      mime: string,
+      extra: { sortOrder?: number; deleted?: boolean; derived?: boolean } = {},
+    ): Promise<string> {
+      const { rows } = await harness.ownerPool.query<{ id: string }>(
+        `SELECT uuid_generate_v7() AS id`,
+      );
+      const id = rows[0].id;
+      const base = `vault/${vaultId}/memory/${memory}/asset/${id}`;
+      keys[name] = `${base}/original`;
+      if (extra.derived) {
+        keys[`${name}.thumb`] = `${base}/thumb`;
+        keys[`${name}.preview`] = `${base}/preview`;
+        if (kind === 'video') keys[`${name}.poster`] = `${base}/poster`;
+      }
+
+      await harness.ownerPool.query(
+        `INSERT INTO media_assets
+           (id, memory_id, vault_id, owner_id, kind, mime, bytes, width, height,
+            duration_ms, storage_key, thumb_key, preview_key, poster_key,
+            blurhash, checksum_sha256, sort_order, deleted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 1000, $7, $8, $9, $10, $11, $12, $13,
+                 $14, repeat('a', 64), $15, $16)`,
+        [
+          id,
+          memory,
+          vaultId,
+          senderId,
+          kind,
+          mime,
+          kind === 'audio' ? null : 1920,
+          kind === 'audio' ? null : 1080,
+          kind === 'image' ? null : 12_000,
+          keys[name],
+          keys[`${name}.thumb`] ?? null,
+          keys[`${name}.preview`] ?? null,
+          keys[`${name}.poster`] ?? null,
+          kind === 'audio' ? null : 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
+          extra.sortOrder ?? 0,
+          extra.deleted ? new Date() : null,
+        ],
+      );
+      ids[name] = id;
+      return id;
+    }
+
+    beforeAll(async () => {
+      const { rows } = await harness.ownerPool.query<{ id: string }>(
+        `SELECT id FROM users WHERE email = $1`,
+        [SENDER],
+      );
+      senderId = rows[0].id;
+
+      const photoMemory = await newMemory('Her first photograph', '22222222-2222-4222-8222-222222222222');
+      const videoMemory = await newMemory('First steps', '33333333-3333-4333-8333-333333333333');
+      const audioMemory = await newMemory('Her grandfather singing', '44444444-4444-4444-8444-444444444444');
+
+      // Two photos, inserted out of order, so the response order is proven to
+      // come from sort_order rather than from insertion.
+      await asset(photoMemory, 'photo2', 'image', 'image/jpeg', { sortOrder: 2 });
+      await asset(photoMemory, 'photo', 'image', 'image/jpeg', { sortOrder: 1, derived: true });
+      await asset(photoMemory, 'trashed', 'image', 'image/jpeg', { deleted: true });
+      await asset(videoMemory, 'video', 'video', 'video/mp4', { derived: true });
+      await asset(audioMemory, 'audio', 'audio', 'audio/mp4');
+      await asset(photoMemory, 'avatar', 'image', 'image/jpeg', { sortOrder: 9 });
+
+      await harness.ownerPool.query(
+        `UPDATE memories SET cover_media_id = $2 WHERE id = $1`,
+        [photoMemory, ids.photo],
+      );
+      // A cover in the trash must not be returned as a cover.
+      await harness.ownerPool.query(
+        `UPDATE memories SET cover_media_id = $2 WHERE id = $1`,
+        [audioMemory, ids.trashed],
+      );
+      await harness.ownerPool.query(
+        `UPDATE users SET avatar_media_id = $2 WHERE id = $1`,
+        [senderId, ids.avatar],
+      );
+
+      const draft = await request(app.getHttpServer())
+        .post(`/api/v1/vaults/${vaultId}/capsules`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'Everything I kept', unlockKind: 'datetime', unlockAt: future() })
+        .expect(201);
+      mediaCapsuleId = draft.body.id;
+
+      const recipient = await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${mediaCapsuleId}/recipients`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Aarti', email: 'aarti@example.com' })
+        .expect(201);
+      mediaToken = generateSessionToken();
+      await harness.ownerPool.query(
+        `UPDATE capsule_recipients SET access_token_hash = $2 WHERE id = $1`,
+        [recipient.body.id, hashToken(mediaToken)],
+      );
+
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${mediaCapsuleId}/memories`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ memoryIds: [photoMemory, videoMemory, audioMemory] })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${mediaCapsuleId}/seal`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    });
+
+    it('before delivery, the token gets the same flat 404 as a bad one', async () => {
+      const early = await request(app.getHttpServer())
+        .get(`/api/v1/open/${mediaToken}`)
+        .expect(404);
+      const bogus = await request(app.getHttpServer())
+        .get(`/api/v1/open/${'x'.repeat(43)}`)
+        .expect(404);
+
+      expect(early.body).toEqual(bogus.body);
+    });
+
+    it('returns every live image, video and audio with signed URLs', async () => {
+      await harness.ownerPool.query(
+        `UPDATE capsules SET state = 'delivered', delivered_at = now() WHERE id = $1`,
+        [mediaCapsuleId],
+      );
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/open/${mediaToken}`)
+        .expect(200);
+
+      expect(res.body.urlExpiresInSeconds).toBe(3600);
+
+      const byTitle = Object.fromEntries(
+        res.body.memories.map((m: { title: string }) => [m.title, m]),
+      );
+      const photos = byTitle['Her first photograph'];
+      const video = byTitle['First steps'];
+      const audio = byTitle['Her grandfather singing'];
+
+      // Sorted by sort_order (1, 2, 9), not insertion order; the trashed row
+      // is nowhere.
+      expect(photos.media.map((a: { id: string }) => a.id)).toEqual([
+        ids.photo,
+        ids.photo2,
+        ids.avatar,
+      ]);
+      expect(photos.coverMediaId).toBe(ids.photo);
+      expect(audio.coverMediaId).toBeNull();
+
+      const signedKey = (url: string | null) =>
+        url ? storage.signed.get(url)?.key : null;
+
+      // "Opening each URL downloads the right file": each URL was signed for
+      // exactly the object it claims to be, with the open-link lifetime.
+      const photo = photos.media[0];
+      expect(photo).toMatchObject({ kind: 'image', mime: 'image/jpeg', width: 1920, height: 1080 });
+      expect(photo.blurhash).toBeTruthy();
+      expect(signedKey(photo.url)).toBe(keys.photo);
+      expect(signedKey(photo.thumbUrl)).toBe(keys['photo.thumb']);
+      expect(signedKey(photo.previewUrl)).toBe(keys['photo.preview']);
+      expect(photo.posterUrl).toBeNull();
+      expect(storage.signed.get(photo.url)?.ttl).toBe(3600);
+
+      const clip = video.media[0];
+      expect(clip).toMatchObject({ kind: 'video', mime: 'video/mp4', durationMs: 12_000 });
+      expect(signedKey(clip.url)).toBe(keys.video);
+      expect(signedKey(clip.posterUrl)).toBe(keys['video.poster']);
+
+      const voice = audio.media[0];
+      expect(voice).toMatchObject({ kind: 'audio', mime: 'audio/mp4', durationMs: 12_000 });
+      expect(signedKey(voice.url)).toBe(keys.audio);
+      expect(voice.thumbUrl).toBeNull();
+
+      expect(signedKey(res.body.fromAvatarUrl)).toBe(keys.avatar);
+    });
+
+    it('never puts a storage key or a key field in the JSON', async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/open/${mediaToken}`)
+        .expect(200);
+
+      const body = JSON.stringify(res.body);
+      expect(body).not.toMatch(/storage/i);
+      expect(body).not.toMatch(/Key"/);
+      expect(body).not.toContain(`vault/${vaultId}`);
+      for (const key of Object.values(keys)) expect(body).not.toContain(key);
+    });
+
+    it('signs fresh URLs on every call', async () => {
+      const a = await request(app.getHttpServer()).get(`/api/v1/open/${mediaToken}`).expect(200);
+      const b = await request(app.getHttpServer()).get(`/api/v1/open/${mediaToken}`).expect(200);
+
+      expect(a.body.memories[0].media[0].url).not.toBe(b.body.memories[0].media[0].url);
+    });
   });
 });

@@ -13,12 +13,51 @@ import { generateSessionToken, hashToken } from '../auth/tokens.js';
 import { translatingPgErrors } from '../common/pg-errors.js';
 import { ActorContext } from '../db/actor-context.js';
 import { DbService } from '../db/db.service.js';
+import { StorageService } from '../storage/storage.service.js';
 import type {
   AddRecipientDto,
   AttachMemoriesDto,
   CreateCapsuleDto,
   UpdateCapsuleDto,
 } from './capsules.dto.js';
+
+/** One asset as `app_open_capsule` returns it: storage keys, not URLs. */
+type OpenedMediaRow = {
+  id: string;
+  kind: 'image' | 'video' | 'audio';
+  mime: string;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  blurhash: string | null;
+  storageKey: string;
+  thumbKey: string | null;
+  previewKey: string | null;
+  posterKey: string | null;
+};
+
+type OpenedMemoryRow = {
+  id: string;
+  title: string | null;
+  note: string | null;
+  occurredAt: string;
+  occurredPrecision: string;
+  coverMediaId: string | null;
+  media: OpenedMediaRow[];
+};
+
+/** What `app_open_capsule` (migration 0027) returns. Never sent as-is. */
+type OpenedCapsuleRow = {
+  id: string;
+  title: string | null;
+  note: string | null;
+  from: string | null;
+  fromAvatarKey: string | null;
+  unlockAt: string | null;
+  deliveredAt: string | null;
+  firstOpenedAt: string | null;
+  memories: OpenedMemoryRow[];
+};
 
 /**
  * Capsules — a message sealed today and opened on a date that may be twenty
@@ -49,7 +88,21 @@ export class CapsulesService {
    */
   private static readonly SEAL_GRACE_MINUTES = 15;
 
-  constructor(private readonly db: DbService) {}
+  /**
+   * How long a signed media URL on the open page lives.
+   *
+   * Longer than the app's five minutes, because a recipient may sit with a
+   * capsule (a long video, a slow connection) and the page has no session to
+   * quietly refresh. Short enough that a URL copied out of the page or
+   * forwarded on stops working the same day: the token is the credential, the
+   * URL is not. The page re-calls `GET /open/:token` for fresh ones.
+   */
+  private static readonly OPEN_URL_TTL_SECONDS = 60 * 60;
+
+  constructor(
+    private readonly db: DbService,
+    private readonly storage: StorageService,
+  ) {}
 
   async create(vaultId: string, body: CreateCapsuleDto) {
     const actor = ActorContext.userId();
@@ -635,9 +688,9 @@ export class CapsulesService {
      * It also records the opening in the same call that returns the content,
      * so a read cannot forget to.
      */
-    const result = await this.db.raw.execute<{ capsule: unknown }>(
-      sql`SELECT app_open_capsule(${hashToken(rawToken)}) AS capsule`,
-    );
+    const result = await this.db.raw.execute<{
+      capsule: OpenedCapsuleRow | null;
+    }>(sql`SELECT app_open_capsule(${hashToken(rawToken)}) AS capsule`);
 
     const capsule = result.rows[0]?.capsule;
 
@@ -646,7 +699,90 @@ export class CapsulesService {
     // One flat answer for every one of those.
     if (!capsule) throw new NotFoundException();
 
-    return capsule;
+    return this.presentOpened(capsule);
+  }
+
+  /**
+   * Every storage key in the opened capsule becomes a signed URL, and the key
+   * itself is dropped.
+   *
+   * Built field by field rather than spread from the row, so a key column
+   * added to the function later cannot ride along to the client unnoticed:
+   * nothing reaches the response unless it is named here.
+   */
+  private async presentOpened(c: OpenedCapsuleRow) {
+    const ttl = CapsulesService.OPEN_URL_TTL_SECONDS;
+    const sign = async (key: string | null): Promise<string | null> =>
+      key ? (await this.storage.presignDownload(key, ttl)).url : null;
+
+    const memories = await Promise.all(
+      c.memories.map(async (m) => ({
+        id: m.id,
+        title: m.title,
+        note: m.note,
+        occurredAt: m.occurredAt,
+        occurredPrecision: m.occurredPrecision,
+        coverMediaId: m.coverMediaId,
+        media: await Promise.all(
+          m.media.map(async (a) => {
+            const [url, thumbUrl, previewUrl, posterUrl] = await Promise.all([
+              sign(a.storageKey),
+              sign(a.thumbKey),
+              sign(a.previewKey),
+              sign(a.posterKey),
+            ]);
+            return {
+              id: a.id,
+              kind: a.kind,
+              mime: a.mime,
+              width: a.width,
+              height: a.height,
+              durationMs: a.durationMs,
+              blurhash: a.blurhash,
+              url,
+              thumbUrl,
+              previewUrl,
+              posterUrl,
+            };
+          }),
+        ),
+      })),
+    );
+
+    return {
+      id: c.id,
+      title: c.title,
+      note: c.note,
+      from: c.from,
+      fromAvatarUrl: await this.openAvatarUrl(c.fromAvatarKey, ttl),
+      unlockAt: c.unlockAt,
+      deliveredAt: c.deliveredAt,
+      firstOpenedAt: c.firstOpenedAt,
+      urlExpiresInSeconds: ttl,
+      memories,
+    };
+  }
+
+  /**
+   * The sender's picture is decoration; the capsule is not. A failure to sign
+   * the avatar costs the avatar, never the opening.
+   *
+   * Media signing is deliberately NOT forgiving the same way: a capsule that
+   * opens with its photographs silently missing looks complete and is not.
+   * Better an error the page can retry than a quiet loss nobody knows to ask
+   * about.
+   */
+  private async openAvatarUrl(
+    key: string | null,
+    ttl: number,
+  ): Promise<string | null> {
+    if (!key) return null;
+    try {
+      return (await this.storage.presignDownload(key, ttl)).url;
+    } catch (error) {
+      this.logger.warn(`sender avatar not signed: ${(error as Error).message}`);
+      return null;
+    }
   }
 
   /**

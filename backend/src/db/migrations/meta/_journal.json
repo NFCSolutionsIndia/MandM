@@ -190,6 +190,13 @@
       "when": 1796116240570,
       "tag": "0026_notification_producers",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796297530868,
+      "tag": "0027_open_capsule_media",
+      "breakpoints": true
     }
   ]
 }
