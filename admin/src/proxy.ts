@@ -49,5 +49,10 @@ export const config = {
    * a page added next month is protected by default, and opting it out is a
    * deliberate edit somebody makes here where a reviewer can see it.
    */
-  matcher: ['/((?!login|_next/static|_next/image|favicon.ico).*)'],
+  /**
+   * `open/` is the recipient's capsule page (BE-24): public by design, the
+   * token in its URL is the whole credential. The trailing slash keeps the
+   * exemption to that one route, not to anything that merely starts "open".
+   */
+  matcher: ['/((?!login|open/|_next/static|_next/image|favicon.ico).*)'],
 };

@@ -793,8 +793,13 @@ export class CapsulesService {
    * and writes the reply. The handler does not get to decide any of that.
    */
   async reply(rawToken: string, body: string, mediaId?: string) {
-    const result = await this.db.raw.execute<{ app_post_reply: string | null }>(
-      sql`SELECT app_post_reply(${hashToken(rawToken)}, ${body}, ${mediaId ?? null}) AS app_post_reply`,
+    // The function RAISES 42501 for a bad, revoked or undelivered token rather
+    // than returning NULL. Untranslated that was a 500; translated it is the
+    // same flat 404 that GET /open/{token} gives for every refusal.
+    const result = await translatingPgErrors(() =>
+      this.db.raw.execute<{ app_post_reply: string | null }>(
+        sql`SELECT app_post_reply(${hashToken(rawToken)}, ${body}, ${mediaId ?? null}) AS app_post_reply`,
+      ),
     );
 
     const id = result.rows[0]?.app_post_reply;

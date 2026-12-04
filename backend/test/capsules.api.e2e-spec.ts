@@ -412,6 +412,18 @@ describe('capsules API', () => {
     expect(res.body.posted).toBe(true);
   });
 
+  it('a reply with a bad token is the same flat 404, not a 500', async () => {
+    const bad = await request(app.getHttpServer())
+      .post(`/api/v1/open/${'x'.repeat(43)}/reply`)
+      .send({ body: 'hello' })
+      .expect(404);
+    const open = await request(app.getHttpServer())
+      .get(`/api/v1/open/${'x'.repeat(43)}`)
+      .expect(404);
+
+    expect(bad.body).toEqual(open.body);
+  });
+
   // ── withdrawing ─────────────────────────────────────────────────────────
 
   it('cancels a sealed capsule without deleting its job', async () => {
