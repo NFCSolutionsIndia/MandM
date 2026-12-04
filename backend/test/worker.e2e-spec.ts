@@ -163,7 +163,10 @@ describe('the delivery engine', () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('delivered');
-    expect(rows[0].provider).toBe('resend');
+    // The suite clears every mail transport (setup-env), so the gateway logs
+    // instead of sending and the attempt says so. With ZeptoMail configured
+    // this is 'zeptomail' (BE-23).
+    expect(rows[0].provider).toBe('console');
     expect(rows[0].provider_message_id).toBeTruthy();
     expect(rows[0].attempt_no).toBe(1);
   });

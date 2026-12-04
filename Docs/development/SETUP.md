@@ -3942,7 +3942,7 @@ TEST_MIGRATION_DATABASE_URL=postgres://postgres:CHANGEME@127.0.0.1:5432/mm_test
 | `WORKER_BATCH_SIZE` | no | 25. Jobs per tick |
 | `WORKER_IDLE_SECONDS` | no | 5. Sleep when the queue came back empty |
 | `WORKER_OCCASION_SWEEP_SECONDS` | no | 600. How often the worker sweeps birthdays, anniversaries and event reminders into `occasion_reminder` notifications (BE-15). Replies and notification emails run every tick |
-| `OPEN_LINK_BASE_URL` | worker, production | Where a delivered capsule's link points; the token is appended as the last path segment. Defaults to `http://localhost:$PORT/api/v1/open` outside production. **In production the worker refuses to deliver without it** rather than send a link that cannot be opened. No value yet: the recipient's landing page does not exist |
+| `OPEN_LINK_BASE_URL` | worker, production | Where a delivered capsule's link points; the token is appended as the last path segment, and this is the "Open your capsule" button in the delivery email (BE-23). Defaults to `http://localhost:$PORT/api/v1/open` outside production. **In production the worker refuses to deliver without it** rather than send a link that cannot be opened. Production value: the public page from BE-24 on the D-15 domain, `https://<public domain>/open`, set in `/srv/mandm/shared/backend.env` on the server. Until BE-24 ships, it can point at the API's JSON endpoint (`https://<api host>/api/v1/open`) for testing |
 | `TEST_WORKER_DATABASE_URL` | tests only | must name `mm_test` |
 
 ### Providers
@@ -3953,6 +3953,7 @@ TEST_MIGRATION_DATABASE_URL=postgres://postgres:CHANGEME@127.0.0.1:5432/mm_test
 | `SMTP_SECURE` | no | Implicit TLS from the first byte. Derived from the port (`true` for 465); otherwise STARTTLS, and the connection aborts rather than falling back to plaintext |
 | `RESEND_API_KEY` | no (dev) | The HTTP alternative, used only when `SMTP_HOST` is unset |
 | **neither of the above** | — | Codes print to the terminal in development. **In production this is a hard refusal**, not a degraded mode |
+| _capsule delivery (BE-23)_ | — | The worker sends capsule links through this same transport. `delivery_attempts.provider` records `zeptomail` for the ZeptoMail SMTP host (`smtp` for another host, `resend`, or `console` with none). An SMTP refusal is recorded as `failed` with an `error_code` such as `smtp_eauth`, retried in a day, and the sender is told. With no transport, development logs the link and **production refuses** to mark anything delivered. ZeptoMail is transactional-only; check that `MAIL_FROM` is allowed for this mail |
 | `MAIL_FROM` | no | Must be a domain verified with the provider, and must match the account the SMTP credentials belong to |
 | `R2_ACCOUNT_ID` · `R2_ACCESS_KEY_ID` · `R2_SECRET_ACCESS_KEY` · `R2_BUCKET` | upload only | Cloudflare R2. The token should be scoped **Object Read & Write on that bucket alone** |
 | `R2_ENDPOINT` | no | For anything S3-compatible that is not R2 — MinIO locally, or S3 later. Derived from the account id when absent |

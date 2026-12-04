@@ -5,6 +5,33 @@ import { Resend } from 'resend';
 
 import type { Env } from '../config/env.schema.js';
 
+/** What the capsule delivery email says. Nothing else from the capsule goes in. */
+export interface CapsuleDeliveryEmail {
+  to: string;
+  recipientName: string | null;
+  senderName: string | null;
+  capsuleTitle: string | null;
+  /** Carries the raw access token. Never logged. */
+  link: string;
+}
+
+/**
+ * A send the provider refused, with a short machine-readable reason.
+ *
+ * `code` is what lands in `delivery_attempts.error_code` (64 characters), so
+ * an operator can tell a wrong password (`smtp_eauth`) from a dead connection
+ * (`smtp_econnection`) without reading logs.
+ */
+export class MailDeliveryError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'MailDeliveryError';
+  }
+}
+
 /**
  * Sending email.
  *
@@ -31,6 +58,7 @@ export class MailService {
   private readonly resend: Resend | null = null;
   private readonly from: string;
   private readonly isProduction: boolean;
+  private readonly smtpHost: string | null = null;
 
   constructor(config: ConfigService<Env, true>) {
     this.from = config.get('MAIL_FROM', { infer: true });
@@ -42,6 +70,7 @@ export class MailService {
     const apiKey = config.get('RESEND_API_KEY', { infer: true });
 
     if (host) {
+      this.smtpHost = host;
       const port = config.get('SMTP_PORT', { infer: true });
 
       // 465 is implicit TLS; everything else negotiates STARTTLS. Either way
@@ -66,6 +95,102 @@ export class MailService {
 
   get configured(): boolean {
     return this.smtp !== null || this.resend !== null;
+  }
+
+  /**
+   * Who actually carries the mail, as recorded in `delivery_attempts.provider`.
+   *
+   * Read from the transport rather than assumed, so the attempt row names the
+   * vendor whose logs to search when a family says a capsule never arrived.
+   */
+  get provider(): string {
+    if (this.smtp) {
+      return this.smtpHost?.toLowerCase().includes('zeptomail') ? 'zeptomail' : 'smtp';
+    }
+    if (this.resend) return 'resend';
+    return 'console';
+  }
+
+  /**
+   * The email that delivers a capsule (BE-23).
+   *
+   * ═════════════════════════════════════════════════════════════════════════
+   *  The link is the only way in.
+   * ═════════════════════════════════════════════════════════════════════════
+   *
+   * Who it is from and what it is called, and nothing else: no sender's note,
+   * no photograph. Email is forwarded, archived by employers and read over
+   * shoulders, and a capsule opened through the link records its first
+   * opening; one read in a preview pane does not.
+   *
+   * Returns the provider's message id, so a bounce can be matched back to the
+   * attempt. Throws `MailDeliveryError` on refusal; the caller decides what a
+   * failure means. The link is never logged here.
+   */
+  async sendCapsuleDelivery(email: CapsuleDeliveryEmail): Promise<{ messageId: string }> {
+    if (!this.configured) {
+      throw new MailDeliveryError(
+        'mail_not_configured',
+        'No mail transport is configured (set SMTP_HOST or RESEND_API_KEY).',
+      );
+    }
+
+    const sender = email.senderName?.trim() || 'Someone who loves you';
+    const subject = `${sender} left you a message`;
+
+    const text = [
+      email.recipientName ? `Dear ${email.recipientName},` : 'Hello,',
+      '',
+      `${sender} left you a message${email.capsuleTitle ? `: "${email.capsuleTitle}"` : ''}.`,
+      'It was written for you and kept until today.',
+      '',
+      'Open your capsule:',
+      email.link,
+      '',
+      'This link is yours alone. Please do not forward this email.',
+      '',
+      'Moments & Memories',
+    ].join('\n');
+
+    const html = this.capsuleHtml(sender, email);
+
+    if (this.smtp) {
+      try {
+        const info = await this.smtp.sendMail({
+          from: this.from,
+          to: email.to,
+          subject,
+          text,
+          html,
+        });
+        return { messageId: String(info.messageId ?? '') };
+      } catch (error) {
+        const e = error as { code?: string; responseCode?: number; message?: string };
+        const code = e.code
+          ? `smtp_${e.code.toLowerCase()}`
+          : e.responseCode
+            ? `smtp_${e.responseCode}`
+            : 'smtp_error';
+        this.logger.error(`SMTP refused a capsule email (${code}): ${e.message ?? ''}`);
+        throw new MailDeliveryError(code.slice(0, 64), `Email delivery failed: ${e.message ?? code}`);
+      }
+    }
+
+    const { data, error } = await this.resend!.emails.send({
+      from: this.from,
+      to: email.to,
+      subject,
+      text,
+      html,
+    });
+
+    if (error || !data) {
+      const code = `resend_${error?.name ?? 'error'}`.slice(0, 64);
+      this.logger.error(`Resend refused a capsule email (${code}): ${error?.message ?? ''}`);
+      throw new MailDeliveryError(code, `Email delivery failed: ${error?.message ?? code}`);
+    }
+
+    return { messageId: data.id };
   }
 
   /**
@@ -202,6 +327,33 @@ export class MailService {
 
     const { error } = await this.resend!.emails.send({ from: this.from, to: email, subject, text, html });
     if (error) throw new Error(`Email delivery failed: ${error.message}`);
+  }
+
+  private capsuleHtml(sender: string, email: CapsuleDeliveryEmail): string {
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const greeting = email.recipientName ? `Dear ${esc(email.recipientName)},` : 'Hello,';
+    const title = email.capsuleTitle
+      ? `<p style="margin:0 0 24px;padding:16px;background:#f2f1ed;border-radius:12px;font-size:17px;line-height:1.4;color:#121212">&ldquo;${esc(email.capsuleTitle)}&rdquo;</p>`
+      : '';
+    const link = esc(email.link);
+    return `<!doctype html>
+<html><body style="margin:0;padding:24px;background:#f4f4f1;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;margin:0 auto;background:#ffffff;border-radius:16px">
+    <tr><td style="padding:32px">
+      <p style="margin:0 0 8px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8a8a84">Moments &amp; Memories</p>
+      <h1 style="margin:0 0 16px;font-size:22px;font-weight:600;color:#121212">${esc(sender)} left you a message</h1>
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#55554f">${greeting} it was written for you and kept until today.</p>
+      ${title}
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px"><tr><td style="border-radius:12px;background:#121212">
+        <a href="${link}" style="display:inline-block;padding:14px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none">Open your capsule</a>
+      </td></tr></table>
+      <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#8a8a84">If the button does not work, copy this link into your browser:</p>
+      <p style="margin:0 0 24px;font-size:13px;line-height:1.6;word-break:break-all"><a href="${link}" style="color:#55554f">${link}</a></p>
+      <p style="margin:0;font-size:13px;line-height:1.6;color:#8a8a84">This link is yours alone. Please do not forward this email.</p>
+    </td></tr>
+  </table>
+</body></html>`;
   }
 
   private notificationHtml(title: string, body: string): string {

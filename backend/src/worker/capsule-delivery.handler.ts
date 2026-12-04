@@ -86,12 +86,20 @@ export class CapsuleDeliveryHandler {
       tx.execute<{
         recipient_id: string;
         channel: string;
+        recipient_name: string | null;
+        recipient_email: string | null;
+        sender_name: string | null;
+        title: string | null;
         delivered_at: Date | null;
         state: string;
         unlock_at: Date | null;
         is_future: boolean;
       }>(sql`
         SELECT r.id AS recipient_id, r.preferred_channel AS channel,
+               -- What the email may say: who it is for, who it is from, what
+               -- it is called. Never the note; the link is the only way in.
+               r.name AS recipient_name, r.email AS recipient_email,
+               u.name AS sender_name, c.title,
                r.delivered_at, c.state, c.unlock_at,
                -- Asked of the DATABASE, not compared in JS: the driver's type for a
                -- timestamptz is not something this decision should depend on, and
@@ -99,6 +107,7 @@ export class CapsuleDeliveryHandler {
                (c.unlock_at IS NOT NULL AND c.unlock_at > now()) AS is_future
           FROM capsule_recipients r
           JOIN capsules c ON c.id = r.capsule_id
+          LEFT JOIN users u ON u.id = c.owner_id
          WHERE r.capsule_id = ${capsuleId}
       `),
     );
@@ -138,12 +147,7 @@ export class CapsuleDeliveryHandler {
         continue;
       }
 
-      const outcome = await this.deliverTo(
-        capsuleId,
-        r.recipient_id,
-        r.channel,
-        this.linkBase,
-      );
+      const outcome = await this.deliverTo(capsuleId, r, this.linkBase);
       if (outcome === 'delivered' || outcome === 'already') delivered++;
       else failed++;
     }
@@ -188,10 +192,19 @@ export class CapsuleDeliveryHandler {
    */
   private async deliverTo(
     capsuleId: string,
-    recipientId: string,
-    channel: string,
+    r: {
+      recipient_id: string;
+      channel: string;
+      recipient_name: string | null;
+      recipient_email: string | null;
+      sender_name: string | null;
+      title: string | null;
+    },
     linkBase: string,
   ): Promise<'delivered' | 'failed' | 'already'> {
+    const recipientId = r.recipient_id;
+    const channel = r.channel;
+
     // The credential this attempt will carry. Only its hash is written.
     const token = generateSessionToken();
 
@@ -241,6 +254,10 @@ export class CapsuleDeliveryHandler {
       recipientId,
       capsuleId,
       link: `${linkBase}/${token}`,
+      recipientName: r.recipient_name,
+      recipientEmail: r.recipient_email,
+      senderName: r.sender_name,
+      capsuleTitle: r.title,
     });
 
     // 3 · Record the outcome against the row reserved in step 1.
