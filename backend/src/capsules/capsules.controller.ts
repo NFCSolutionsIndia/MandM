@@ -19,12 +19,14 @@ import {
   attachMemoriesSchema,
   createCapsuleSchema,
   listCapsulesSchema,
+  listRepliesSchema,
   replySchema,
   updateCapsuleSchema,
   type AddRecipientDto,
   type AttachMemoriesDto,
   type CreateCapsuleDto,
   type ListCapsulesDto,
+  type ListRepliesDto,
   type ReplyDto,
   type UpdateCapsuleDto,
 } from './capsules.dto.js';
@@ -60,6 +62,15 @@ export class CapsulesController {
   @Get('capsules/:capsuleId')
   async get(@Param('capsuleId', ParseUUIDPipe) capsuleId: string) {
     return this.capsules.get(capsuleId);
+  }
+
+  /** What recipients wrote back. The capsule's owner only (BE-25). */
+  @Get('capsules/:capsuleId/replies')
+  async replies(
+    @Param('capsuleId', ParseUUIDPipe) capsuleId: string,
+    @Query(new ZodValidationPipe(listRepliesSchema)) query: ListRepliesDto,
+  ) {
+    return this.capsules.replies(capsuleId, query);
   }
 
   @Patch('capsules/:capsuleId')

@@ -106,6 +106,12 @@ export const listCapsulesSchema = z.object({
   state: z.string().trim().max(16).optional(),
 });
 
+/** `GET /capsules/:id/replies?cursor=&limit=` — newest first (BE-25). */
+export const listRepliesSchema = z.object({
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
 export const replySchema = z.object({
   body: z.string().trim().min(1).max(20_000),
   mediaId: z.string().uuid().optional(),
@@ -117,3 +123,4 @@ export type AddRecipientDto = z.infer<typeof addRecipientSchema>;
 export type AttachMemoriesDto = z.infer<typeof attachMemoriesSchema>;
 export type ListCapsulesDto = z.infer<typeof listCapsulesSchema>;
 export type ReplyDto = z.infer<typeof replySchema>;
+export type ListRepliesDto = z.infer<typeof listRepliesSchema>;

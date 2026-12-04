@@ -10,6 +10,7 @@ import {
 import { sql } from 'drizzle-orm';
 
 import { generateSessionToken, hashToken } from '../auth/tokens.js';
+import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { translatingPgErrors } from '../common/pg-errors.js';
 import { ActorContext } from '../db/actor-context.js';
 import { DbService } from '../db/db.service.js';
@@ -18,8 +19,23 @@ import type {
   AddRecipientDto,
   AttachMemoriesDto,
   CreateCapsuleDto,
+  ListRepliesDto,
   UpdateCapsuleDto,
 } from './capsules.dto.js';
+
+type ReplyRow = {
+  id: string;
+  body: string | null;
+  created_at: Date | string;
+  recipient_id: string;
+  recipient_name: string;
+  recipient_member_id: string | null;
+  media_id: string | null;
+  media_kind: 'image' | 'video' | 'audio' | null;
+  media_mime: string | null;
+  storage_key: string | null;
+  thumb_key: string | null;
+};
 
 /** One asset as `app_open_capsule` returns it: storage keys, not URLs. */
 type OpenedMediaRow = {
@@ -89,6 +105,17 @@ export class CapsulesService {
   private static readonly SEAL_GRACE_MINUTES = 15;
 
   /**
+   * How many replies a capsule has, for its sender only (BE-25).
+   *
+   * NULL for any other vault member. RLS (0028) would already count zero for
+   * them; the CASE makes it "not yours to know" rather than "nobody replied".
+   */
+  private readonly replyCountSql = sql`
+    CASE WHEN app_owns_capsule(c.id)
+         THEN (SELECT count(*) FROM capsule_replies q WHERE q.capsule_id = c.id)
+    END AS reply_count`;
+
+  /**
    * How long a signed media URL on the open page lives.
    *
    * Longer than the app's five minutes, because a recipient may sit with a
@@ -147,7 +174,8 @@ export class CapsulesService {
                (SELECT count(*) FROM capsule_recipients r WHERE r.capsule_id = c.id)
                  AS recipient_count,
                (SELECT count(*) FROM capsule_memories m WHERE m.capsule_id = c.id)
-                 AS memory_count
+                 AS memory_count,
+               ${this.replyCountSql}
           FROM capsules c
          WHERE c.vault_id = ${vaultId}
            ${state ? sql`AND c.state = ${state}` : sql``}
@@ -173,7 +201,8 @@ export class CapsulesService {
                c.unlock_at, c.unlock_timezone, c.milestone_member_id,
                c.milestone_spec, c.sealed_at, c.editable_until,
                c.delivered_at, c.first_opened_at, c.cancelled_at, c.created_at,
-               c.vault_id, c.owner_id
+               c.vault_id, c.owner_id,
+               ${this.replyCountSql}
           FROM capsules c WHERE c.id = ${capsuleId}
       `);
 
@@ -227,6 +256,86 @@ export class CapsulesService {
         occurredAt: m.occurred_at,
         occurredPrecision: m.occurred_precision,
       })),
+    };
+  }
+
+  /**
+   * What recipients wrote back, newest first (BE-25).
+   *
+   * The capsule's OWNER only. Another vault member can read the capsule but
+   * not its replies, and gets the same 404 as a stranger: a reply is written
+   * to the sender. `app_owns_capsule()` is the rule, the same function the
+   * read policy on `capsule_replies` uses (0028), so it is stated once.
+   *
+   * Media is signed like every other screen, and no storage key is returned.
+   */
+  async replies(capsuleId: string, query: ListRepliesDto) {
+    const where = [sql`q.capsule_id = ${capsuleId}`];
+
+    if (query.cursor) {
+      const [createdAt, id] = decodeCursor(query.cursor, ['s', 's']);
+      where.push(sql`(q.created_at, q.id) < (${createdAt}::timestamptz, ${id}::uuid)`);
+    }
+
+    const result = await this.db.tx(async (tx) => {
+      const owns = await tx.execute<{ owns: boolean }>(
+        sql`SELECT app_owns_capsule(${capsuleId}) AS owns`,
+      );
+      if (!owns.rows[0]?.owns) return null;
+
+      return tx.execute<ReplyRow>(sql`
+        SELECT q.id, q.body, q.created_at,
+               r.id AS recipient_id, r.name AS recipient_name,
+               r.member_id AS recipient_member_id,
+               a.id AS media_id, a.kind AS media_kind, a.mime AS media_mime,
+               a.storage_key, a.thumb_key
+          FROM capsule_replies q
+          JOIN capsule_recipients r ON r.id = q.recipient_id
+          LEFT JOIN media_assets a
+                 ON a.id = q.media_asset_id AND a.deleted_at IS NULL
+         WHERE ${sql.join(where, sql` AND `)}
+         ORDER BY q.created_at DESC, q.id DESC
+         LIMIT ${query.limit + 1}
+      `);
+    });
+
+    if (!result) throw new NotFoundException();
+
+    const rows = result.rows.slice(0, query.limit);
+    const last = rows.at(-1);
+    const iso = (v: Date | string) => new Date(v).toISOString();
+
+    const items = await Promise.all(
+      rows.map(async (q) => ({
+        id: q.id,
+        recipient: {
+          id: q.recipient_id,
+          name: q.recipient_name,
+          memberId: q.recipient_member_id,
+        },
+        body: q.body,
+        media:
+          q.media_id && q.storage_key
+            ? {
+                id: q.media_id,
+                kind: q.media_kind,
+                mime: q.media_mime,
+                url: (await this.storage.presignDownload(q.storage_key)).url,
+                thumbUrl: q.thumb_key
+                  ? (await this.storage.presignDownload(q.thumb_key)).url
+                  : null,
+              }
+            : null,
+        createdAt: iso(q.created_at),
+      })),
+    );
+
+    return {
+      items,
+      nextCursor:
+        result.rows.length > query.limit && last
+          ? encodeCursor([iso(last.created_at), last.id])
+          : null,
     };
   }
 
@@ -828,6 +937,11 @@ export class CapsulesService {
         : {}),
       ...(r.memory_count !== undefined
         ? { memoryCount: Number(r.memory_count) }
+        : {}),
+      // null, not 0, for a vault member who is not the sender: the replies
+      // are not theirs to count (BE-25).
+      ...(r.reply_count !== undefined
+        ? { replyCount: r.reply_count === null ? null : Number(r.reply_count) }
         : {}),
     };
   }

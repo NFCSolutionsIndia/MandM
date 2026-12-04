@@ -424,6 +424,121 @@ describe('capsules API', () => {
     expect(bad.body).toEqual(open.body);
   });
 
+  // ── the sender reads replies (BE-25) ────────────────────────────────────
+
+  describe('replies list', () => {
+    let memberToken: string;
+
+    beforeAll(async () => {
+      // A second member of the SAME vault: may read the capsule, not its replies.
+      const MEMBER = 'kiran@example.com';
+      memberToken = await signIn(MEMBER);
+      await harness.ownerPool.query(
+        `INSERT INTO vault_members (vault_id, user_id, role)
+         SELECT $1, id, 'contributor' FROM users WHERE email = $2`,
+        [vaultId, MEMBER],
+      );
+
+      // The first reply was posted above; a second one, so order is provable.
+      await request(app.getHttpServer())
+        .post(`/api/v1/open/${accessToken}/reply`)
+        .send({ body: 'I read it again tonight.' })
+        .expect(201);
+    });
+
+    it('the owner sees every reply, newest first, with who wrote it', async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}/replies`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(res.body.items.map((r: { body: string }) => r.body)).toEqual([
+        'I read it again tonight.',
+        'I read it on the morning of my birthday. Thank you.',
+      ]);
+      expect(res.body.items[0].recipient).toEqual({
+        id: expect.any(String),
+        name: 'Aarti',
+        memberId: null,
+      });
+      expect(res.body.items[0].media).toBeNull();
+      expect(res.body.nextCursor).toBeNull();
+    });
+
+    it('pages with a cursor', async () => {
+      const first = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}/replies?limit=1`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(first.body.items).toHaveLength(1);
+      expect(first.body.nextCursor).toEqual(expect.any(String));
+
+      const second = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}/replies?limit=1&cursor=${first.body.nextCursor}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(second.body.items).toHaveLength(1);
+      expect(second.body.items[0].id).not.toBe(first.body.items[0].id);
+      expect(second.body.nextCursor).toBeNull();
+
+      await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}/replies?cursor=not-ours`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(400);
+    });
+
+    it('another member of the same vault gets 404', async () => {
+      // They can read the capsule itself…
+      const capsule = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}`)
+        .set('Authorization', `Bearer ${memberToken}`)
+        .expect(200);
+      expect(capsule.body.replyCount).toBeNull();
+
+      // …but not what was written back to its sender.
+      await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}/replies`)
+        .set('Authorization', `Bearer ${memberToken}`)
+        .expect(404);
+    });
+
+    it('a stranger gets 404 too', async () => {
+      await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}/replies`)
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .expect(404);
+    });
+
+    it('replyCount is on the capsule and the list, for the owner', async () => {
+      const one = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${capsuleId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(one.body.replyCount).toBe(2);
+
+      const list = await request(app.getHttpServer())
+        .get(`/api/v1/vaults/${vaultId}/capsules`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const row = list.body.capsules.find((c: { id: string }) => c.id === capsuleId);
+      expect(row.replyCount).toBe(2);
+    });
+
+    it('a capsule with no replies is an empty list, not a 404', async () => {
+      const draft = await request(app.getHttpServer())
+        .post(`/api/v1/vaults/${vaultId}/capsules`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ unlockKind: 'datetime', unlockAt: future() })
+        .expect(201);
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${draft.body.id}/replies`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(res.body).toEqual({ items: [], nextCursor: null });
+    });
+  });
+
   // ── withdrawing ─────────────────────────────────────────────────────────
 
   it('cancels a sealed capsule without deleting its job', async () => {
@@ -685,6 +800,30 @@ describe('capsules API', () => {
       expect(body).not.toMatch(/Key"/);
       expect(body).not.toContain(`vault/${vaultId}`);
       for (const key of Object.values(keys)) expect(body).not.toContain(key);
+    });
+
+    it('a reply with media comes back signed to its sender, with no storage key', async () => {
+      await harness.ownerPool.query(
+        `INSERT INTO capsule_replies (id, capsule_id, recipient_id, body, media_asset_id)
+         SELECT uuid_generate_v7(), capsule_id, id, NULL, $2
+           FROM capsule_recipients WHERE capsule_id = $1`,
+        [mediaCapsuleId, ids.photo],
+      );
+
+      const res = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${mediaCapsuleId}/replies`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const [reply] = res.body.items;
+      expect(reply.body).toBeNull();
+      expect(reply.media).toMatchObject({ id: ids.photo, kind: 'image', mime: 'image/jpeg' });
+      expect(storage.signed.get(reply.media.url)?.key).toBe(keys.photo);
+      expect(storage.signed.get(reply.media.thumbUrl)?.key).toBe(keys['photo.thumb']);
+
+      const body = JSON.stringify(res.body);
+      expect(body).not.toMatch(/storage/i);
+      expect(body).not.toContain(`vault/${vaultId}`);
     });
 
     it('signs fresh URLs on every call', async () => {

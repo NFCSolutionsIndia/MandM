@@ -128,7 +128,8 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 3    | `users.username` plus a backfill for existing users                                       | Akshara | BE-03         | ✅ merged as `0018_usernames` + `0021_username_rules` |
 | 4    | OTP channel and phone: generalise `email_otps`, make `users.email` nullable, unique phone | Akshara | BE-02         | next free number (after 0022)            |
 | 5    | Indexes for upcoming moments and search, if `EXPLAIN` shows they are needed               | Akshara / Omsai | BE-06 / BE-07 | ✅ upcoming merged as `0022_upcoming_moments`; search still open |
-| 6    | `app_open_capsule` returns media (function replacement, no table change)                  | Akshara | Backend-22         | next free number (0027 on 2026-12-03)    |
+| 6    | `app_open_capsule` returns media (function replacement, no table change)                  | Akshara | Backend-22         | ✅ merged as `0027_open_capsule_media`    |
+| 6a   | `capsule_replies` read policy narrowed to the capsule owner (policy only, no table change) | Akshara | Backend-25         | `0028_replies_owner_only`, not yet merged; slots 7–10 take the numbers after it |
 | 7    | `capsules.cover_media_id`, excluded from `capsule_freeze()`                               | Akshara | Backend-32         | not started                              |
 | 8    | Avatar uploads: `media_assets` without a memory (or a separate avatar table)              | Akshara | Backend-33         | not started                              |
 | 9    | Reply media uploaded by token                                                             | Akshara | Backend-26         | not started                              |
