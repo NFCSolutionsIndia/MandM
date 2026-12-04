@@ -132,7 +132,7 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 6a   | `capsule_replies` read policy narrowed to the capsule owner (policy only, no table change) | Akshara | Backend-25         | `0028_replies_owner_only`, not yet merged; slots 7–10 take the numbers after it |
 | 7    | `capsules.cover_media_id`, excluded from `capsule_freeze()`                               | Akshara | Backend-32         | not started                              |
 | 8    | Avatar uploads: `media_assets` without a memory (or a separate avatar table)              | Akshara | Backend-33         | not started                              |
-| 9    | Reply media uploaded by token                                                             | Akshara | Backend-26         | not started                              |
+| 9    | Reply media uploaded by token                                                             | Akshara | Backend-26         | `0029_reply_media`, not yet merged (after 0028). `media_assets.memory_id` nullable + `reply_recipient_id`, CHECK exactly one; token upload functions; `app_post_reply` checks the mediaId; `media_read` hides reply media from non-senders. Needs the database reviewer |
 | 10   | `capsule_recipients.user_id` + recipient read policy                                      | Akshara | Backend-30         | not started, blocked by D-16             |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.

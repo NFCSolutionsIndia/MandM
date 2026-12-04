@@ -20,6 +20,8 @@ import {
   createCapsuleSchema,
   listCapsulesSchema,
   listRepliesSchema,
+  openUploadCompleteSchema,
+  openUploadSchema,
   replySchema,
   updateCapsuleSchema,
   type AddRecipientDto,
@@ -27,10 +29,13 @@ import {
   type CreateCapsuleDto,
   type ListCapsulesDto,
   type ListRepliesDto,
+  type OpenUploadCompleteDto,
+  type OpenUploadDto,
   type ReplyDto,
   type UpdateCapsuleDto,
 } from './capsules.dto.js';
 import { CapsulesService } from './capsules.service.js';
+import { OpenUploadsService } from './open-uploads.service.js';
 
 /**
  * The capsule endpoints — the sender's side.
@@ -139,11 +144,34 @@ export class CapsulesController {
 @Controller('open')
 @Public()
 export class CapsuleOpenController {
-  constructor(private readonly capsules: CapsulesService) {}
+  constructor(
+    private readonly capsules: CapsulesService,
+    private readonly uploads: OpenUploadsService,
+  ) {}
 
   @Get(':token')
   async open(@Param('token') token: string) {
     return this.capsules.open(token);
+  }
+
+  /** One photo or voice note for a reply, uploaded with the link (BE-26). */
+  @Post(':token/uploads')
+  @HttpCode(HttpStatus.CREATED)
+  async startUpload(
+    @Param('token') token: string,
+    @Body(new ZodValidationPipe(openUploadSchema)) body: OpenUploadDto,
+  ) {
+    return this.uploads.start(token, body);
+  }
+
+  @Post(':token/uploads/:uploadId/complete')
+  @HttpCode(HttpStatus.OK)
+  async completeUpload(
+    @Param('token') token: string,
+    @Param('uploadId', ParseUUIDPipe) uploadId: string,
+    @Body(new ZodValidationPipe(openUploadCompleteSchema)) body: OpenUploadCompleteDto,
+  ) {
+    return this.uploads.complete(token, uploadId, body);
   }
 
   @Post(':token/reply')

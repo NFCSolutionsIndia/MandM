@@ -39,6 +39,9 @@ import {
 } from './columns.js';
 import { users } from './identity.js';
 import { members } from './people.js';
+// A cycle (promises.ts imports this file), safe because every reference to it
+// is inside a callback Drizzle resolves later, never at module load.
+import { capsuleRecipients } from './promises.js';
 import { vaults } from './tenancy.js';
 
 /**
@@ -227,9 +230,25 @@ export const mediaAssets = pgTable(
   {
     id: uuidPk(),
 
-    memoryId: uuidRef('memory_id')
-      .notNull()
-      .references(() => memories.id, { onDelete: 'cascade' }),
+    /**
+     * The memory this file belongs to — or NULL for a reply attachment
+     * (BE-26), which belongs to `reply_recipient_id` instead. Exactly one of
+     * the two is set (`ck_media_one_owner`).
+     */
+    memoryId: uuidRef('memory_id').references(() => memories.id, {
+      onDelete: 'cascade',
+    }),
+
+    /**
+     * A photo or voice note a recipient attached to a reply (BE-26), uploaded
+     * with their access token rather than a session. It lives in the SENDER's
+     * vault and counts against the sender's storage; `owner_id` is the sender.
+     * `app_post_reply` only accepts it from the same recipient.
+     */
+    replyRecipientId: uuidRef('reply_recipient_id').references(
+      (): AnyPgColumn => capsuleRecipients.id,
+      { onDelete: 'cascade' },
+    ),
 
     /**
      * ═════════════════════════════════════════════════════════════════════
@@ -330,6 +349,11 @@ export const mediaAssets = pgTable(
     index('ix_media_memory').on(t.memoryId, t.sortOrder),
     index('ix_media_vault').on(t.vaultId),
 
+    /** Reply attachments by recipient (BE-26). Partial: almost no rows qualify. */
+    index('ix_media_reply_recipient')
+      .on(t.replyRecipientId)
+      .where(sql`${t.replyRecipientId} IS NOT NULL`),
+
     /** The transcode worker claims the oldest pending rows. */
     index('ix_media_transcode').on(t.transcodeStatus, t.createdAt),
 
@@ -342,6 +366,12 @@ export const mediaAssets = pgTable(
       sql.raw(enumCheck('transcode_status', TRANSCODE_STATUS)),
     ),
     check('ck_media_bytes', sql`${t.bytes} >= 0`),
+
+    /** A file belongs to a memory or to a reply, never both, never neither. */
+    check(
+      'ck_media_one_owner',
+      sql`num_nonnulls(${t.memoryId}, ${t.replyRecipientId}) = 1`,
+    ),
   ],
 ).enableRLS();
 
@@ -371,6 +401,16 @@ export const uploadSessions = pgTable(
     intendedMemoryId: uuidRef('intended_memory_id').references(
       () => memories.id,
       { onDelete: 'set null' },
+    ),
+
+    /**
+     * A reply attachment being uploaded by token (BE-26). `user_id` is then
+     * the capsule's sender, whose storage it counts against; this says which
+     * recipient started it, so only their token can complete it.
+     */
+    intendedReplyRecipientId: uuidRef('intended_reply_recipient_id').references(
+      (): AnyPgColumn => capsuleRecipients.id,
+      { onDelete: 'cascade' },
     ),
 
     filename: varchar('filename', { length: 255 }).notNull(),

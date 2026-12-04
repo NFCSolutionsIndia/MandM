@@ -7,7 +7,8 @@ const MAX_REPLY = 20_000;
 
 /**
  * A reply from the recipient to the sender (BE-24), relayed to
- * `POST /api/v1/open/{token}/reply`. Text only; media in replies is BE-26.
+ * `POST /api/v1/open/{token}/reply`, with an optional `mediaId` from the
+ * page's own upload (BE-26).
  */
 export async function POST(
   request: NextRequest,
@@ -19,16 +20,21 @@ export async function POST(
     return NextResponse.json({ sent: false }, { status: 404, headers: PRIVATE_HEADERS });
   }
 
-  const payload = (await request.json().catch(() => null)) as { body?: unknown } | null;
+  const payload = (await request.json().catch(() => null)) as {
+    body?: unknown;
+    mediaId?: unknown;
+  } | null;
   const text = typeof payload?.body === 'string' ? payload.body.trim() : '';
+  const mediaId = typeof payload?.mediaId === 'string' ? payload.mediaId : undefined;
 
-  if (text.length === 0 || text.length > MAX_REPLY) {
+  // Words, an attachment (BE-26), or both.
+  if ((text.length === 0 && !mediaId) || text.length > MAX_REPLY) {
     return NextResponse.json({ sent: false }, { status: 400, headers: PRIVATE_HEADERS });
   }
 
   const { status } = await relay(`${encodeURIComponent(token)}/reply`, {
     method: 'POST',
-    body: { body: text },
+    body: { ...(text ? { body: text } : {}), ...(mediaId ? { mediaId } : {}) },
   });
 
   if (status === 201) {
@@ -36,6 +42,10 @@ export async function POST(
   }
   if (status === 404) {
     return NextResponse.json({ sent: false }, { status: 404, headers: PRIVATE_HEADERS });
+  }
+  // The attachment was refused (used already, or not from this link).
+  if (status === 400) {
+    return NextResponse.json({ sent: false }, { status: 400, headers: PRIVATE_HEADERS });
   }
   return NextResponse.json({ sent: false }, { status: 502, headers: PRIVATE_HEADERS });
 }

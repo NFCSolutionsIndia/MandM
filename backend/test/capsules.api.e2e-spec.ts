@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { INestApplication } from '@nestjs/common';
 import {
   FastifyAdapter,
@@ -20,10 +22,28 @@ import { connect, disconnect, resetDatabase, type Harness } from './support/data
  */
 class SigningStorage {
   readonly signed = new Map<string, { key: string; ttl: number | undefined }>();
+  /** Keys an upload URL was signed for (BE-26), in order. */
+  readonly uploads: string[] = [];
+  readonly objects = new Map<string, { bytes: number; contentType: string }>();
   private n = 0;
 
   get configured() {
     return true;
+  }
+
+  async presignUpload(key: string, _contentType: string, _bytes: number) {
+    this.uploads.push(key);
+    return { url: `https://signed.test/put/${++this.n}?sig=x`, expiresInSeconds: 86_400 };
+  }
+
+  async head(key: string) {
+    const o = this.objects.get(key);
+    return o ? { bytes: o.bytes, etag: 'etag123', contentType: o.contentType } : null;
+  }
+
+  /** Stands in for the browser PUTting the bytes. */
+  put(key: string, bytes: number, contentType: string) {
+    this.objects.set(key, { bytes, contentType });
   }
 
   async presignDownload(key: string, ttlSeconds?: number) {
@@ -824,6 +844,153 @@ describe('capsules API', () => {
       const body = JSON.stringify(res.body);
       expect(body).not.toMatch(/storage/i);
       expect(body).not.toContain(`vault/${vaultId}`);
+    });
+
+    // ── a photo or voice note on a reply, by token (BE-26) ──────────────
+
+    describe('reply attachments by token', () => {
+      const upload = (tok: string, over: Record<string, unknown> = {}) =>
+        request(app.getHttpServer())
+          .post(`/api/v1/open/${tok}/uploads`)
+          .send({
+            filename: 'me.jpg',
+            contentType: 'image/jpeg',
+            bytes: 2000,
+            kind: 'image',
+            clientId: randomUUID(),
+            ...over,
+          });
+
+      /** Start, PUT (simulated) and complete; returns the mediaId. */
+      async function attach(tok: string, bytes = 2000): Promise<string> {
+        const start = await upload(tok, { bytes }).expect(201);
+        storage.put(storage.uploads.at(-1)!, bytes, 'image/jpeg');
+        const done = await request(app.getHttpServer())
+          .post(`/api/v1/open/${tok}/uploads/${start.body.uploadId}/complete`)
+          .send({ kind: 'image', contentType: 'image/jpeg' })
+          .expect(200);
+        return done.body.mediaId;
+      }
+
+      it('attaches a photo: stored in the sender’s vault, billed to the sender, shown in their replies', async () => {
+        const { rows: before } = await harness.ownerPool.query<{ used: string }>(
+          `SELECT storage_used_bytes AS used FROM users WHERE id = $1`,
+          [senderId],
+        );
+
+        const start = await upload(mediaToken).expect(201);
+        expect(start.body).toMatchObject({ uploadId: expect.any(String), method: 'PUT' });
+        expect(JSON.stringify(start.body)).not.toMatch(/vault\//);
+
+        const key = storage.uploads.at(-1)!;
+        expect(key).toMatch(new RegExp(`^vault/${vaultId}/reply/[0-9a-f-]+/asset/[0-9a-f-]+/original$`));
+
+        // Not uploaded yet: the store is asked, not the client.
+        await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/uploads/${start.body.uploadId}/complete`)
+          .send({ kind: 'image', contentType: 'image/jpeg' })
+          .expect(409);
+
+        storage.put(key, 2000, 'image/jpeg');
+        const done = await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/uploads/${start.body.uploadId}/complete`)
+          .send({ kind: 'image', contentType: 'image/jpeg' })
+          .expect(200);
+        const mediaId = done.body.mediaId;
+
+        const { rows } = await harness.ownerPool.query<{
+          memory_id: string | null;
+          reply_recipient_id: string | null;
+          owner_id: string;
+          vault_id: string;
+        }>(`SELECT memory_id, reply_recipient_id, owner_id, vault_id FROM media_assets WHERE id = $1`, [mediaId]);
+        expect(rows[0]).toMatchObject({ memory_id: null, owner_id: senderId, vault_id: vaultId });
+        expect(rows[0].reply_recipient_id).toBeTruthy();
+
+        const { rows: after } = await harness.ownerPool.query<{ used: string }>(
+          `SELECT storage_used_bytes AS used FROM users WHERE id = $1`,
+          [senderId],
+        );
+        expect(BigInt(after[0].used) - BigInt(before[0].used)).toBe(2000n);
+
+        // A photo on its own is a whole reply.
+        await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/reply`)
+          .send({ mediaId })
+          .expect(201);
+
+        const replies = await request(app.getHttpServer())
+          .get(`/api/v1/capsules/${mediaCapsuleId}/replies`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        expect(replies.body.items[0].media.id).toBe(mediaId);
+        expect(storage.signed.get(replies.body.items[0].media.url)?.key).toBe(key);
+
+        // One attachment, one reply.
+        await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/reply`)
+          .send({ body: 'again', mediaId })
+          .expect(400);
+      });
+
+      it('refuses a wrong type or an oversized file before signing anything', async () => {
+        const signedBefore = storage.uploads.length;
+
+        await upload(mediaToken, { kind: 'video', contentType: 'video/mp4' }).expect(400);
+        await upload(mediaToken, { contentType: 'image/gif' }).expect(400);
+        await upload(mediaToken, { contentType: 'audio/mpeg' }).expect(400);
+        await upload(mediaToken, { bytes: 15 * 1024 * 1024 + 1 }).expect(400);
+        await upload(mediaToken, {
+          kind: 'audio',
+          contentType: 'audio/mp4',
+          bytes: 10 * 1024 * 1024 + 1,
+        }).expect(400);
+
+        expect(storage.uploads.length).toBe(signedBefore);
+      });
+
+      it('refuses a stored file whose real type is not allowed', async () => {
+        const start = await upload(mediaToken).expect(201);
+        storage.put(storage.uploads.at(-1)!, 2000, 'text/html');
+        await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/uploads/${start.body.uploadId}/complete`)
+          .send({ kind: 'image', contentType: 'image/jpeg' })
+          .expect(422);
+      });
+
+      it('refuses a mediaId uploaded with another token', async () => {
+        // Uploaded under the first capsule's link…
+        const otherMedia = await attach(accessToken);
+
+        // …and offered under this one.
+        await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/reply`)
+          .send({ body: 'look', mediaId: otherMedia })
+          .expect(400);
+
+        // Nor can anyone attach a file from the sender's own archive.
+        await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/reply`)
+          .send({ body: 'look', mediaId: ids.photo2 })
+          .expect(400);
+
+        // Nor complete somebody else's upload.
+        const start = await upload(accessToken).expect(201);
+        await request(app.getHttpServer())
+          .post(`/api/v1/open/${mediaToken}/uploads/${start.body.uploadId}/complete`)
+          .send({ kind: 'image', contentType: 'image/jpeg' })
+          .expect(404);
+      });
+
+      it('a bad token uploads nothing', async () => {
+        await upload('x'.repeat(43)).expect(404);
+      });
+
+      it('rate-limits uploads per link', async () => {
+        // accessToken has opened 2 sessions above; the 20th of the day is the last.
+        for (let i = 0; i < 18; i++) await upload(accessToken).expect(201);
+        await upload(accessToken).expect(429);
+      });
     });
 
     it('signs fresh URLs on every call', async () => {

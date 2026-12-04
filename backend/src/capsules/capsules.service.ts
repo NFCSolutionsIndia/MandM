@@ -11,7 +11,7 @@ import { sql } from 'drizzle-orm';
 
 import { generateSessionToken, hashToken } from '../auth/tokens.js';
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
-import { translatingPgErrors } from '../common/pg-errors.js';
+import { sqlstate, translatingPgErrors } from '../common/pg-errors.js';
 import { ActorContext } from '../db/actor-context.js';
 import { DbService } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -901,15 +901,26 @@ export class CapsulesService {
    * resolves the token, refuses any capsule that is not delivered or opened,
    * and writes the reply. The handler does not get to decide any of that.
    */
-  async reply(rawToken: string, body: string, mediaId?: string) {
+  async reply(rawToken: string, body: string | undefined, mediaId?: string) {
     // The function RAISES 42501 for a bad, revoked or undelivered token rather
     // than returning NULL. Untranslated that was a 500; translated it is the
     // same flat 404 that GET /open/{token} gives for every refusal.
-    const result = await translatingPgErrors(() =>
-      this.db.raw.execute<{ app_post_reply: string | null }>(
-        sql`SELECT app_post_reply(${hashToken(rawToken)}, ${body}, ${mediaId ?? null}) AS app_post_reply`,
-      ),
-    );
+    //
+    // 23514 with a mediaId means the attachment was not uploaded with this
+    // link, is gone, or is already on another reply (BE-26). Said plainly:
+    // the token is valid, so this reveals nothing about anybody else's.
+    const result = await translatingPgErrors(async () => {
+      try {
+        return await this.db.raw.execute<{ app_post_reply: string | null }>(
+          sql`SELECT app_post_reply(${hashToken(rawToken)}, ${body ?? null}, ${mediaId ?? null}) AS app_post_reply`,
+        );
+      } catch (error) {
+        if (mediaId && sqlstate(error) === '23514') {
+          throw new BadRequestException('That attachment cannot be used with this reply.');
+        }
+        throw error;
+      }
+    });
 
     const id = result.rows[0]?.app_post_reply;
     if (!id) throw new NotFoundException();

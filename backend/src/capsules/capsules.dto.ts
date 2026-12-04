@@ -112,10 +112,99 @@ export const listRepliesSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-export const replySchema = z.object({
-  body: z.string().trim().min(1).max(20_000),
-  mediaId: z.string().uuid().optional(),
-});
+/**
+ * A reply needs words, an attachment, or both (BE-26): a photo on its own is
+ * a whole answer.
+ */
+export const replySchema = z
+  .object({
+    body: z.string().trim().min(1).max(20_000).optional(),
+    mediaId: z.string().uuid().optional(),
+  })
+  .refine((v) => v.body !== undefined || v.mediaId !== undefined, {
+    message: 'a reply needs a body or an attachment',
+    path: ['body'],
+  });
+
+// ─── Reply attachments by token (BE-26) ────────────────────────────────────
+
+/**
+ * What a recipient may attach: one photo or one voice note. No video: a reply
+ * is a few words back, and a video is a gigabyte billed to the sender.
+ */
+export const REPLY_MEDIA = {
+  image: {
+    mimes: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'],
+    maxBytes: 15 * 1024 * 1024,
+  },
+  /**
+   * 10 MB is about five minutes of a phone's voice memo (AAC/Opus at
+   * 128–256 kbps). Duration cannot be known before the bytes exist, so the
+   * page checks five minutes and the API holds the size.
+   */
+  audio: {
+    mimes: [
+      'audio/mpeg',
+      'audio/mp4',
+      'audio/x-m4a',
+      'audio/aac',
+      'audio/webm',
+      'audio/ogg',
+      'audio/wav',
+      'audio/x-wav',
+    ],
+    maxBytes: 10 * 1024 * 1024,
+  },
+} as const;
+
+export type ReplyMediaKind = keyof typeof REPLY_MEDIA;
+
+/** `audio/webm;codecs=opus` → `audio/webm`, for comparing against the list. */
+export function baseMime(contentType: string): string {
+  return contentType.split(';')[0].trim().toLowerCase();
+}
+
+export function replyMimeAllowed(kind: ReplyMediaKind, contentType: string): boolean {
+  return (REPLY_MEDIA[kind].mimes as readonly string[]).includes(baseMime(contentType));
+}
+
+/** `POST /open/:token/uploads` — refused here, before anything is signed. */
+export const openUploadSchema = z
+  .object({
+    filename: z.string().trim().min(1).max(255),
+    contentType: z.string().trim().min(1).max(128),
+    bytes: z.coerce.number().int().positive(),
+    kind: z.enum(['image', 'audio']),
+    clientId: z.string().uuid(),
+  })
+  .superRefine((v, ctx) => {
+    if (!replyMimeAllowed(v.kind, v.contentType)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contentType'],
+        message: `is not a ${v.kind} type a reply can carry`,
+      });
+    }
+    const max = REPLY_MEDIA[v.kind].maxBytes;
+    if (v.bytes > max) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['bytes'],
+        message: `may not exceed ${max / (1024 * 1024)} MB for ${v.kind === 'image' ? 'a photo' : 'a voice note'}`,
+      });
+    }
+  });
+
+/** `POST /open/:token/uploads/:uploadId/complete`. */
+export const openUploadCompleteSchema = z
+  .object({
+    kind: z.enum(['image', 'audio']),
+    contentType: z.string().trim().min(1).max(128),
+  })
+  .refine((v) => replyMimeAllowed(v.kind, v.contentType), {
+    message: 'is not a type a reply can carry',
+    path: ['contentType'],
+  });
 
 export type CreateCapsuleDto = z.infer<typeof createCapsuleSchema>;
 export type UpdateCapsuleDto = z.infer<typeof updateCapsuleSchema>;
@@ -124,3 +213,5 @@ export type AttachMemoriesDto = z.infer<typeof attachMemoriesSchema>;
 export type ListCapsulesDto = z.infer<typeof listCapsulesSchema>;
 export type ReplyDto = z.infer<typeof replySchema>;
 export type ListRepliesDto = z.infer<typeof listRepliesSchema>;
+export type OpenUploadDto = z.infer<typeof openUploadSchema>;
+export type OpenUploadCompleteDto = z.infer<typeof openUploadCompleteSchema>;

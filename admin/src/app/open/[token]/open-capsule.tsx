@@ -333,6 +333,140 @@ function MediaItem({ media, onError }: { media: Media; onError: () => void }) {
 
 type ReplyState = 'idle' | 'sending' | 'sent' | 'error';
 
+/**
+ * What a reply may carry (BE-26). Mirrors REPLY_MEDIA in the API, which
+ * refuses anything else anyway; checking here first means a 40 MB video is
+ * turned away in a sentence rather than after a minute of uploading.
+ */
+const ATTACH = {
+  image: {
+    mimes: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'],
+    maxBytes: 15 * 1024 * 1024,
+    tooBig: 'That photo is too large. Please choose one under 15 MB.',
+  },
+  audio: {
+    mimes: [
+      'audio/mpeg',
+      'audio/mp4',
+      'audio/x-m4a',
+      'audio/aac',
+      'audio/webm',
+      'audio/ogg',
+      'audio/wav',
+      'audio/x-wav',
+    ],
+    maxBytes: 10 * 1024 * 1024,
+    tooBig: 'That recording is too large. Please choose one under 10 MB.',
+  },
+} as const;
+
+const MAX_AUDIO_SECONDS = 5 * 60;
+
+type Attachment = {
+  file: File;
+  kind: 'image' | 'audio';
+  contentType: string;
+  /** Stable per file, so a retried upload resumes the same session. */
+  clientId: string;
+  /** Set once uploaded, so a failed reply does not upload it twice. */
+  mediaId: string | null;
+};
+
+/** The file's type, guessing from the name when the browser gives none (HEIC on Windows). */
+function contentTypeOf(file: File): string {
+  if (file.type) return file.type.split(';')[0].toLowerCase();
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  return ext === 'heic' ? 'image/heic' : ext === 'heif' ? 'image/heif' : '';
+}
+
+function audioSeconds(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    const done = (value: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    audio.preload = 'metadata';
+    audio.onloadedmetadata = () => done(Number.isFinite(audio.duration) ? audio.duration : null);
+    audio.onerror = () => done(null);
+    audio.src = url;
+  });
+}
+
+/** Checks a chosen file; returns the attachment, or what to tell the reader. */
+async function checkFile(file: File): Promise<Attachment | string> {
+  const contentType = contentTypeOf(file);
+  const kind = (ATTACH.image.mimes as readonly string[]).includes(contentType)
+    ? 'image'
+    : (ATTACH.audio.mimes as readonly string[]).includes(contentType)
+      ? 'audio'
+      : null;
+
+  if (!kind) return 'You can attach one photo or one voice recording.';
+  if (file.size > ATTACH[kind].maxBytes) return ATTACH[kind].tooBig;
+  if (kind === 'audio') {
+    const seconds = await audioSeconds(file);
+    if (seconds !== null && seconds > MAX_AUDIO_SECONDS) {
+      return 'That recording is longer than five minutes. Please choose a shorter one.';
+    }
+  }
+  return { file, kind, contentType, clientId: crypto.randomUUID(), mediaId: null };
+}
+
+class UploadError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Start → PUT straight to storage → confirm. Returns the mediaId. */
+async function uploadAttachment(token: string, a: Attachment): Promise<string> {
+  const base = `/open/${encodeURIComponent(token)}/uploads`;
+
+  const start = await fetch(base, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      filename: a.file.name.slice(0, 255) || 'attachment',
+      contentType: a.contentType,
+      bytes: a.file.size,
+      kind: a.kind,
+      clientId: a.clientId,
+    }),
+  });
+  const started = (await start.json().catch(() => null)) as {
+    uploadId?: string;
+    url?: string;
+    message?: string;
+  } | null;
+  if (!start.ok || !started?.uploadId || !started.url) {
+    throw new UploadError(start.status, started?.message ?? 'upload refused');
+  }
+
+  // The bytes go to storage directly, never through this server.
+  const put = await fetch(started.url, {
+    method: 'PUT',
+    headers: { 'content-type': a.contentType },
+    body: a.file,
+  });
+  if (!put.ok) throw new UploadError(put.status, 'storage refused the upload');
+
+  const complete = await fetch(`${base}/${started.uploadId}/complete`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: a.kind, contentType: a.contentType }),
+  });
+  const completed = (await complete.json().catch(() => null)) as { mediaId?: string } | null;
+  if (!complete.ok || !completed?.mediaId) {
+    throw new UploadError(complete.status, 'upload not confirmed');
+  }
+  return completed.mediaId;
+}
+
 function ReplyBox({
   token,
   from,
@@ -344,19 +478,57 @@ function ReplyBox({
 }) {
   const [text, setText] = useState('');
   const [state, setState] = useState<ReplyState>('idle');
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const ready = text.trim().length > 0 || attachment !== null;
+
+  const choose = async (file: File | undefined) => {
+    setProblem(null);
+    if (!file) return;
+    const checked = await checkFile(file);
+    if (typeof checked === 'string') {
+      setProblem(checked);
+      setAttachment(null);
+    } else {
+      setAttachment(checked);
+      if (state === 'sent' || state === 'error') setState('idle');
+    }
+    if (fileInput.current) fileInput.current.value = '';
+  };
 
   const send = async () => {
     const body = text.trim();
-    if (!body || state === 'sending') return;
+    if (!ready || state === 'sending') return;
     setState('sending');
+    setProblem(null);
+
     try {
+      let mediaId = attachment?.mediaId ?? null;
+      if (attachment && !mediaId) {
+        mediaId = await uploadAttachment(token, attachment);
+        setAttachment({ ...attachment, mediaId });
+      }
+
       const response = await fetch(`/open/${encodeURIComponent(token)}/reply`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ body }),
+        body: JSON.stringify({
+          ...(body ? { body } : {}),
+          ...(mediaId ? { mediaId } : {}),
+        }),
       });
       if (response.status === 404) {
         onUnavailable();
+        return;
+      }
+      if (response.status === 400 && mediaId) {
+        // The attachment was refused (already sent, most likely). Drop it so
+        // the words can still go.
+        setAttachment(null);
+        setProblem('That attachment could not be sent. Please choose it again.');
+        setState('idle');
         return;
       }
       if (!response.ok) {
@@ -364,8 +536,24 @@ function ReplyBox({
         return;
       }
       setText('');
+      setAttachment(null);
       setState('sent');
-    } catch {
+    } catch (error) {
+      if (error instanceof UploadError) {
+        if (error.status === 404) {
+          onUnavailable();
+          return;
+        }
+        setProblem(
+          error.status === 429
+            ? 'Too many attachments from this link today. You can still send words.'
+            : error.status === 413
+              ? 'There is no room for an attachment right now. You can still send words.'
+              : 'The attachment didn’t upload. Please try again.',
+        );
+        setState('idle');
+        return;
+      }
       setState('error');
     }
   };
@@ -374,7 +562,7 @@ function ReplyBox({
     <section className="bg-mm-card rounded-2xl p-5 sm:p-6">
       <h2 className="mb-1 text-[18px] font-semibold">Write back</h2>
       <p className="text-mm-text-soft mb-4 text-[14px] leading-relaxed">
-        {from} will see what you write here.
+        {from} will see what you write here. You can add one photo or a voice recording.
       </p>
 
       <label htmlFor="reply" className="sr-only">
@@ -393,11 +581,46 @@ function ReplyBox({
         className="bg-mm-field placeholder:text-mm-text-soft focus:ring-mm-text mb-3 w-full resize-y rounded-xl p-4 text-[16px] leading-relaxed outline-none focus:ring-2"
       />
 
+      <input
+        ref={fileInput}
+        type="file"
+        accept={[...ATTACH.image.mimes, ...ATTACH.audio.mimes, '.heic', '.heif'].join(',')}
+        className="sr-only"
+        id="reply-attachment"
+        onChange={(e) => void choose(e.target.files?.[0])}
+        disabled={state === 'sending'}
+      />
+
+      {attachment ? (
+        <div className="bg-mm-field mb-3 flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-[14px]">
+          <span className="min-w-0 truncate">
+            {attachment.kind === 'image' ? 'Photo' : 'Recording'}: {attachment.file.name}
+          </span>
+          <button
+            type="button"
+            onClick={() => setAttachment(null)}
+            disabled={state === 'sending'}
+            className="text-mm-text-soft shrink-0 font-medium underline disabled:opacity-40"
+          >
+            Remove
+          </button>
+        </div>
+      ) : (
+        <label
+          htmlFor="reply-attachment"
+          className="text-mm-text mb-3 inline-block cursor-pointer text-[14px] font-medium underline"
+        >
+          Add a photo or recording
+        </label>
+      )}
+
+      {problem && <p className="text-mm-coral mb-3 text-[14px]">{problem}</p>}
+
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => void send()}
-          disabled={state === 'sending' || text.trim().length === 0}
+          disabled={state === 'sending' || !ready}
           className="bg-mm-text rounded-xl px-6 py-3 text-[15px] font-semibold text-white transition-opacity disabled:opacity-40"
         >
           {state === 'sending' ? 'Sending…' : 'Send'}
