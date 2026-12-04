@@ -69,6 +69,12 @@ export class StorageService {
       region: 'auto',
       endpoint,
       credentials: { accessKeyId, secretAccessKey },
+      // Newer SDKs sign a CRC32 of the body into presigned PUT URLs. At signing
+      // time there is no body, so they sign the checksum of zero bytes
+      // (`AAAAAA==`) and R2 rejects every real upload against it. Only send
+      // checksums where the operation requires them.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
 
     this.logger.log(`Object storage ready: ${endpoint}/${bucket}`);
