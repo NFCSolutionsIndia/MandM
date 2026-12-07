@@ -112,6 +112,17 @@ export const listRepliesSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+/** `GET /me/received-capsules?cursor=&limit=` — newest delivery first (BE-30). */
+export const listReceivedSchema = z.object({
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+/** `POST /me/received-capsules/claim` — "save to my account" with the link's token (BE-30). */
+export const claimReceivedSchema = z.object({
+  token: z.string().trim().min(16).max(128),
+});
+
 /**
  * A reply needs words, an attachment, or both (BE-26): a photo on its own is
  * a whole answer.
@@ -215,3 +226,5 @@ export type ReplyDto = z.infer<typeof replySchema>;
 export type ListRepliesDto = z.infer<typeof listRepliesSchema>;
 export type OpenUploadDto = z.infer<typeof openUploadSchema>;
 export type OpenUploadCompleteDto = z.infer<typeof openUploadCompleteSchema>;
+export type ListReceivedDto = z.infer<typeof listReceivedSchema>;
+export type ClaimReceivedDto = z.infer<typeof claimReceivedSchema>;

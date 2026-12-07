@@ -906,6 +906,11 @@ export class CapsulesService {
    * read ahead.
    */
   async open(rawToken: string) {
+    return this.openByHash(hashToken(rawToken));
+  }
+
+  /** The same opening, for a caller who already holds the hash (BE-30). */
+  async openByHash(tokenHash: string) {
     /**
      * One call, and it must be: every policy in this schema resolves through
      * `app_current_user()`, and here there is nobody to resolve. Reading the
@@ -918,7 +923,7 @@ export class CapsulesService {
      */
     const result = await this.db.raw.execute<{
       capsule: OpenedCapsuleRow | null;
-    }>(sql`SELECT app_open_capsule(${hashToken(rawToken)}) AS capsule`);
+    }>(sql`SELECT app_open_capsule(${tokenHash}) AS capsule`);
 
     const capsule = result.rows[0]?.capsule;
 
@@ -1021,6 +1026,11 @@ export class CapsulesService {
    * and writes the reply. The handler does not get to decide any of that.
    */
   async reply(rawToken: string, body: string | undefined, mediaId?: string) {
+    return this.replyByHash(hashToken(rawToken), body, mediaId);
+  }
+
+  /** The same reply, for a caller who already holds the hash (BE-30). */
+  async replyByHash(tokenHash: string, body: string | undefined, mediaId?: string) {
     // The function RAISES 42501 for a bad, revoked or undelivered token rather
     // than returning NULL. Untranslated that was a 500; translated it is the
     // same flat 404 that GET /open/{token} gives for every refusal.
@@ -1031,7 +1041,7 @@ export class CapsulesService {
     const result = await translatingPgErrors(async () => {
       try {
         return await this.db.raw.execute<{ app_post_reply: string | null }>(
-          sql`SELECT app_post_reply(${hashToken(rawToken)}, ${body ?? null}, ${mediaId ?? null}) AS app_post_reply`,
+          sql`SELECT app_post_reply(${tokenHash}, ${body ?? null}, ${mediaId ?? null}) AS app_post_reply`,
         );
       } catch (error) {
         if (mediaId && sqlstate(error) === '23514') {

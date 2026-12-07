@@ -273,6 +273,17 @@ export const capsuleRecipients = pgTable(
     openedAt: utcTimestamp('opened_at'),
 
     /**
+     * The account this recipient turned out to be (BE-30, D-16).
+     *
+     * Set only AFTER delivery, never before: by the worker when a user's
+     * verified email or phone equals this row's, or when a signed-in user
+     * opens the link and saves it to their account. Null for everyone else,
+     * who keep using the link. `set null` on account deletion, so the
+     * delivery record outlives the account.
+     */
+    userId: uuidRef('user_id').references(() => users.id, { onDelete: 'set null' }),
+
+    /**
      * When the contact details were last confirmed to be real.
      *
      * Drives the `contact_refresh` job. An email address twenty years stale is
@@ -291,6 +302,11 @@ export const capsuleRecipients = pgTable(
     uniqueIndex('ux_recipient_token').on(t.accessTokenHash),
     index('ix_recipient_capsule').on(t.capsuleId),
     index('ix_recipient_member').on(t.memberId),
+
+    /** "Capsules sent to me" (BE-30): only matched rows are indexed. */
+    index('ix_recipient_user')
+      .on(t.userId)
+      .where(sql`${t.userId} IS NOT NULL`),
 
     /** The contact-refresh sweep: who has not been confirmed in a long time. */
     index('ix_recipient_verified').on(t.lastVerifiedAt),

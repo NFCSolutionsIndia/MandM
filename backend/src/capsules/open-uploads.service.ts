@@ -55,8 +55,13 @@ export class OpenUploadsService {
   ) {}
 
   async start(rawToken: string, body: OpenUploadDto) {
+    return this.startByHash(hashToken(rawToken), body);
+  }
+
+  /** The same, for a caller who already holds the hash (BE-30). */
+  async startByHash(tokenHash: string, body: OpenUploadDto) {
     const result = await this.db.raw.execute<{ r: StartResult | null }>(sql`
-      SELECT app_open_upload_start(${hashToken(rawToken)}, ${body.clientId},
+      SELECT app_open_upload_start(${tokenHash}, ${body.clientId},
                                    ${body.filename}, ${body.bytes}) AS r
     `);
 
@@ -99,7 +104,11 @@ export class OpenUploadsService {
   }
 
   async complete(rawToken: string, uploadId: string, body: OpenUploadCompleteDto) {
-    const tokenHash = hashToken(rawToken);
+    return this.completeByHash(hashToken(rawToken), uploadId, body);
+  }
+
+  /** The same, for a caller who already holds the hash (BE-30). */
+  async completeByHash(tokenHash: string, uploadId: string, body: OpenUploadCompleteDto) {
 
     const session = await this.db.raw.execute<{
       s: { storageKey: string; bytes: number; status: string } | null;

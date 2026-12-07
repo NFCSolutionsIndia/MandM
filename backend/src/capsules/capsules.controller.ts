@@ -17,8 +17,10 @@ import { ZodValidationPipe } from '../common/zod.pipe.js';
 import {
   addRecipientSchema,
   attachMemoriesSchema,
+  claimReceivedSchema,
   createCapsuleSchema,
   listCapsulesSchema,
+  listReceivedSchema,
   listRepliesSchema,
   openUploadCompleteSchema,
   openUploadSchema,
@@ -26,8 +28,10 @@ import {
   updateCapsuleSchema,
   type AddRecipientDto,
   type AttachMemoriesDto,
+  type ClaimReceivedDto,
   type CreateCapsuleDto,
   type ListCapsulesDto,
+  type ListReceivedDto,
   type ListRepliesDto,
   type OpenUploadCompleteDto,
   type OpenUploadDto,
@@ -36,6 +40,7 @@ import {
 } from './capsules.dto.js';
 import { CapsulesService } from './capsules.service.js';
 import { OpenUploadsService } from './open-uploads.service.js';
+import { ReceivedCapsulesService } from './received-capsules.service.js';
 
 /**
  * The capsule endpoints — the sender's side.
@@ -181,5 +186,64 @@ export class CapsuleOpenController {
     @Body(new ZodValidationPipe(replySchema)) body: ReplyDto,
   ) {
     return this.capsules.reply(token, body.body, body.mediaId);
+  }
+}
+
+/**
+ * Capsules sent to the signed-in user (BE-30). A session, not a link: the
+ * same capsule, opened from the app. Nothing is visible before delivery.
+ *
+ * `:capsuleId` is the capsule's id, which is what the push carries
+ * (`mm://received-capsules/{id}`, BE-31).
+ */
+@Controller('me/received-capsules')
+export class ReceivedCapsulesController {
+  constructor(private readonly received: ReceivedCapsulesService) {}
+
+  @Get()
+  async list(
+    @Query(new ZodValidationPipe(listReceivedSchema)) query: ListReceivedDto,
+  ) {
+    return this.received.list(query);
+  }
+
+  /** "Save to my account" from a link opened while signed in. */
+  @Post('claim')
+  @HttpCode(HttpStatus.OK)
+  async claim(@Body(new ZodValidationPipe(claimReceivedSchema)) body: ClaimReceivedDto) {
+    return this.received.claim(body.token);
+  }
+
+  @Get(':capsuleId')
+  async open(@Param('capsuleId', ParseUUIDPipe) capsuleId: string) {
+    return this.received.open(capsuleId);
+  }
+
+  @Post(':capsuleId/uploads')
+  @HttpCode(HttpStatus.CREATED)
+  async startUpload(
+    @Param('capsuleId', ParseUUIDPipe) capsuleId: string,
+    @Body(new ZodValidationPipe(openUploadSchema)) body: OpenUploadDto,
+  ) {
+    return this.received.startUpload(capsuleId, body);
+  }
+
+  @Post(':capsuleId/uploads/:uploadId/complete')
+  @HttpCode(HttpStatus.OK)
+  async completeUpload(
+    @Param('capsuleId', ParseUUIDPipe) capsuleId: string,
+    @Param('uploadId', ParseUUIDPipe) uploadId: string,
+    @Body(new ZodValidationPipe(openUploadCompleteSchema)) body: OpenUploadCompleteDto,
+  ) {
+    return this.received.completeUpload(capsuleId, uploadId, body);
+  }
+
+  @Post(':capsuleId/reply')
+  @HttpCode(HttpStatus.CREATED)
+  async reply(
+    @Param('capsuleId', ParseUUIDPipe) capsuleId: string,
+    @Body(new ZodValidationPipe(replySchema)) body: ReplyDto,
+  ) {
+    return this.received.reply(capsuleId, body.body, body.mediaId);
   }
 }

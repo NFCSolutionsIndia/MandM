@@ -1220,4 +1220,223 @@ describe('capsules API', () => {
       expect(a.body.memories[0].media[0].url).not.toBe(b.body.memories[0].media[0].url);
     });
   });
+
+  // ── capsules sent to a user with the app (BE-30) ────────────────────────
+
+  describe('received capsules', () => {
+    const RECIPIENT = 'aarti.app@example.com';
+    const UNVERIFIED = 'unverified@example.com';
+    let recipientToken: string;
+    let unverifiedToken: string;
+
+    beforeAll(async () => {
+      recipientToken = await signIn(RECIPIENT);
+      unverifiedToken = await signIn(UNVERIFIED);
+      // An address the user never proved is not theirs to receive at.
+      await harness.ownerPool.query(
+        `UPDATE users SET email_verified_at = NULL WHERE email = $1`,
+        [UNVERIFIED],
+      );
+    });
+
+    /** A sealed capsule from the sender to `email`, with one memory. */
+    const sealedTo = async (email: string): Promise<{ id: string; recipientId: string }> => {
+      const created = await request(app.getHttpServer())
+        .post(`/api/v1/vaults/${vaultId}/capsules`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'For you', note: 'Read this slowly.', unlockKind: 'datetime', unlockAt: future() })
+        .expect(201);
+      const id = created.body.id as string;
+      const r = await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${id}/recipients`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Aarti', email })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${id}/memories`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ memoryIds: [memoryId] })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${id}/seal`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      return { id, recipientId: r.body.id as string };
+    };
+
+    /** What the worker does at delivery, without the worker; returns the link token. */
+    const deliver = async (c: { id: string; recipientId: string }, link = true) => {
+      const raw = generateSessionToken();
+      await harness.ownerPool.query(
+        `UPDATE capsule_recipients SET access_token_hash = $2, delivered_at = now() WHERE id = $1`,
+        [c.recipientId, hashToken(raw)],
+      );
+      await harness.ownerPool.query(
+        `UPDATE capsules SET state = 'delivered', delivered_at = now() WHERE id = $1`,
+        [c.id],
+      );
+      if (link) {
+        await harness.ownerPool.query(`SELECT * FROM app_link_delivered_recipients($1)`, [c.id]);
+      }
+      return raw;
+    };
+
+    const received = (as: string) =>
+      request(app.getHttpServer())
+        .get('/api/v1/me/received-capsules')
+        .set('Authorization', `Bearer ${as}`);
+
+    it('shows nothing before delivery, not even the title', async () => {
+      const c = await sealedTo(RECIPIENT);
+      // Even a row linked early (it never is) opens nothing while sealed.
+      await harness.ownerPool.query(
+        `UPDATE capsule_recipients SET user_id = (SELECT id FROM users WHERE email = $2) WHERE id = $1`,
+        [c.recipientId, RECIPIENT],
+      );
+
+      const list = await received(recipientToken).expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).not.toContain(c.id);
+      expect(JSON.stringify(list.body)).not.toContain('For you');
+
+      await request(app.getHttpServer())
+        .get(`/api/v1/me/received-capsules/${c.id}`)
+        .set('Authorization', `Bearer ${recipientToken}`)
+        .expect(404);
+      await request(app.getHttpServer())
+        .post(`/api/v1/me/received-capsules/${c.id}/reply`)
+        .set('Authorization', `Bearer ${recipientToken}`)
+        .send({ body: 'too early' })
+        .expect(404);
+    });
+
+    it('matches by verified email at delivery: listed, opened, replied to', async () => {
+      const c = await sealedTo(RECIPIENT);
+      await deliver(c);
+
+      const list = await received(recipientToken).expect(200);
+      const item = list.body.items.find((i: { id: string }) => i.id === c.id);
+      expect(item).toMatchObject({ title: 'For you', from: { name: expect.any(String) } });
+      expect(item.deliveredAt).toEqual(expect.any(String));
+      expect(item.openedAt).toBeNull();
+
+      const opened = await request(app.getHttpServer())
+        .get(`/api/v1/me/received-capsules/${c.id}`)
+        .set('Authorization', `Bearer ${recipientToken}`)
+        .expect(200);
+      expect(opened.body.note).toBe('Read this slowly.');
+      expect(opened.body.memories).toHaveLength(1);
+
+      await request(app.getHttpServer())
+        .post(`/api/v1/me/received-capsules/${c.id}/reply`)
+        .set('Authorization', `Bearer ${recipientToken}`)
+        .send({ body: 'Thank you, from the app.' })
+        .expect(201);
+
+      const replies = await request(app.getHttpServer())
+        .get(`/api/v1/capsules/${c.id}/replies`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(replies.body.items[0].body).toBe('Thank you, from the app.');
+
+      // Opening from the app is an opening.
+      const again = await received(recipientToken).expect(200);
+      expect(again.body.items.find((i: { id: string }) => i.id === c.id).openedAt).not.toBeNull();
+    });
+
+    it('an address verified after delivery still finds the capsule', async () => {
+      const c = await sealedTo(RECIPIENT);
+      await deliver(c, false);
+
+      const list = await received(recipientToken).expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).toContain(c.id);
+    });
+
+    it('an unverified matching email sees nothing', async () => {
+      const c = await sealedTo(UNVERIFIED);
+      await deliver(c);
+
+      const list = await received(unverifiedToken).expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).not.toContain(c.id);
+      await request(app.getHttpServer())
+        .get(`/api/v1/me/received-capsules/${c.id}`)
+        .set('Authorization', `Bearer ${unverifiedToken}`)
+        .expect(404);
+    });
+
+    it('somebody else never sees it', async () => {
+      const c = await sealedTo(RECIPIENT);
+      await deliver(c);
+
+      const list = await received(strangerToken).expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).not.toContain(c.id);
+      await request(app.getHttpServer())
+        .get(`/api/v1/me/received-capsules/${c.id}`)
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .expect(404);
+    });
+
+    it('"save to my account" with the link, once, for one account', async () => {
+      const c = await sealedTo('someone.else@example.com');
+
+      // Before delivery the link proves nothing.
+      const early = generateSessionToken();
+      await harness.ownerPool.query(
+        `UPDATE capsule_recipients SET access_token_hash = $2 WHERE id = $1`,
+        [c.recipientId, hashToken(early)],
+      );
+      await request(app.getHttpServer())
+        .post('/api/v1/me/received-capsules/claim')
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .send({ token: early })
+        .expect(404);
+
+      const link = await deliver(c);
+
+      const saved = await request(app.getHttpServer())
+        .post('/api/v1/me/received-capsules/claim')
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .send({ token: link })
+        .expect(200);
+      expect(saved.body).toEqual({ id: c.id });
+
+      // Idempotent for the same account; refused for another.
+      await request(app.getHttpServer())
+        .post('/api/v1/me/received-capsules/claim')
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .send({ token: link })
+        .expect(200);
+      await request(app.getHttpServer())
+        .post('/api/v1/me/received-capsules/claim')
+        .set('Authorization', `Bearer ${recipientToken}`)
+        .send({ token: link })
+        .expect(409);
+
+      const list = await received(strangerToken).expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).toContain(c.id);
+
+      // A bad token is the same flat 404 as the link itself.
+      await request(app.getHttpServer())
+        .post('/api/v1/me/received-capsules/claim')
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .send({ token: 'x'.repeat(43) })
+        .expect(404);
+    });
+
+    it('needs a session', async () => {
+      await request(app.getHttpServer()).get('/api/v1/me/received-capsules').expect(401);
+    });
+
+    it('pages newest delivery first', async () => {
+      const first = await received(recipientToken).query({ limit: 1 }).expect(200);
+      expect(first.body.items).toHaveLength(1);
+      expect(first.body.nextCursor).toEqual(expect.any(String));
+
+      const second = await received(recipientToken)
+        .query({ limit: 1, cursor: first.body.nextCursor })
+        .expect(200);
+      expect(second.body.items[0].id).not.toBe(first.body.items[0].id);
+
+      await received(recipientToken).query({ cursor: 'nope' }).expect(400);
+    });
+  });
 });
