@@ -1794,7 +1794,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Task | Story | Title | Owner | Priority | Estimate | Status | Blocked by |
 | --- | --- | --- | --- | --- | ---: | --- | --- |
 | Backend-22 | UserStory-01 | Open link returns media (signed URLs) | Akshara | High | 08:00 | todo | — |
-| Backend-23 | UserStory-01 | Capsule delivery email + OPEN_LINK_BASE_URL | Akshara | High | 10:00 | todo | D-15, Resend domain |
+| Backend-23 | UserStory-01 | Capsule delivery email (ZeptoMail) + OPEN_LINK_BASE_URL | Akshara | High | 08:00 | todo | D-15 |
 | Backend-24 | UserStory-01 | Public "open capsule" page + reply box | Akshara | High | 16:00 | todo | D-15, Backend-22 |
 | Backend-25 | UserStory-02 | Sender's replies list API | Akshara | High | 06:00 | todo | — |
 | Backend-26 | UserStory-02 | Photo or voice note in a reply | Akshara | Normal | 12:00 | todo | Backend-24 |
@@ -1819,7 +1819,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-18 | UserStory-07 | Person photo upload | — | Normal | 06:00 | todo | Backend-33 contract |
 | Mobile-02 | UserStory-08 | Sign-in and OTP screens (phone part) | saig | High | 12:00 | ⛔ blocked | D-3, Backend-02 contract |
 
-**Backend total:** 172:00 across 17 tasks: new work (Backend-22 to Backend-33, all on Akshara) 114:00, carried over from #2611.02 58:00.
+**Backend total:** 170:00 across 17 tasks: new work (Backend-22 to Backend-33, all on Akshara) 112:00, carried over from #2611.02 58:00.
 **Mobile total:** 68:00 across 8 tasks: new work (Mobile-12 to Mobile-18) 56:00, carried over Mobile-02 12:00.
 **Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
 
@@ -1861,9 +1861,9 @@ Acceptance criteria
 **Additional Information**
 
 ```text
-Tasks under this story: Backend-22 (08:00), Backend-23 (10:00), Backend-24 (16:00). Total 34:00.
+Tasks under this story: Backend-22 (08:00), Backend-23 (08:00), Backend-24 (16:00). Total 32:00.
 Mobile: none (the recipient uses the web page).
-Blocked by: D-15 (where the page is hosted). Needs a Resend account and a verified domain.
+Blocked by: D-15 (where the page is hosted). Email goes through ZeptoMail, which is already set up.
 Estimate left empty: the tasks carry the hours, and the total is over the 23:45 limit.
 ```
 
@@ -1940,11 +1940,11 @@ flow; that is Backend-26.
 
 ---
 
-#### Backend-23 · Send the capsule link by email (Resend) and set OPEN_LINK_BASE_URL
+#### Backend-23 · Send the capsule link by email (ZeptoMail) and set OPEN_LINK_BASE_URL
 
 | Summary | Assign To | Priority | Estimate | Tags |
 | --- | --- | --- | --- | --- |
-| `[Backend-23] Capsule delivery email through MailService (Resend/SMTP) + OPEN_LINK_BASE_URL` | Akshara Peraka | High | 10:00 | `backend,worker,capsules,email,delivery` |
+| `[Backend-23] Capsule delivery email through MailService (ZeptoMail SMTP) + OPEN_LINK_BASE_URL` | Akshara Peraka | High | 08:00 | `backend,worker,capsules,email,delivery` |
 
 **Description**
 
@@ -1953,16 +1953,19 @@ Goal
 When a capsule unlocks, the recipient actually receives an email with a link they can open.
 
 Today
-backend/src/worker/delivery.gateway.ts send() is a stub:
-- development: logs the link and reports success (the capsule is marked delivered and the
-  sender is told so, but nothing was sent)
-- production: throws "No delivery provider is configured", so every job fails and retries
-- sms / whatsapp: fails with channel_not_implemented (stays that way in this ticket)
-MailService already sends sign-in codes through SMTP or Resend (RESEND_API_KEY, MAIL_FROM).
+- Email already works: MailService sends sign-in codes through ZeptoMail over SMTP
+  (SMTP_HOST=smtp.zeptomail.in, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, MAIL_FROM).
+  No new provider, account or domain setup is needed for this task.
+- But capsule delivery does not use it. backend/src/worker/delivery.gateway.ts send() is a stub:
+  - development: logs the link and reports success (the capsule is marked delivered and the
+    sender is told so, but nothing was sent)
+  - production: throws "No delivery provider is configured", so every job fails and retries
+  - sms / whatsapp: fails with channel_not_implemented (stays that way in this ticket)
 
 Changes
-1. Email channel: DeliveryGateway.send() for channel "email" sends through MailService.
-   Add MailService.sendCapsuleDelivery(...). Do not add a second Resend client.
+1. Email channel: DeliveryGateway.send() for channel "email" sends through the existing
+   MailService (ZeptoMail SMTP). Add MailService.sendCapsuleDelivery(...). Do not create a
+   new mail client or transport.
 2. The gateway needs the recipient's email and name, plus the sender's name and the capsule
    title. Pass them in DeliveryMessage; the handler's recipients query already joins
    capsule_recipients and capsules.
@@ -1970,11 +1973,13 @@ Changes
    - Subject: "<Sender name> left you a message" (or with the capsule title)
    - Body: who it is from, the title, one "Open your capsule" button -> the link.
    - Do NOT put the sender's note or any media in the email. The link is the only way in.
-4. Return providerMessageId from Resend. A provider error returns ok:false with the
-   provider's error code, so the existing retry and the "couldn't deliver" notice work.
-5. Production rule, as MailService does for codes: if no mail transport is configured,
-   keep refusing (never mark delivered without sending). Development with no transport keeps
-   today's console fallback.
+4. Return the SMTP message id (nodemailer's messageId) as providerMessageId, and record the
+   provider as "zeptomail" (DeliveryGateway.providerFor('email') says "resend" today; fix it).
+   An SMTP error returns ok:false with the error code, so the existing retry and the
+   "couldn't deliver" notice work.
+5. Remove the production refusal in DeliveryGateway for the email channel when MailService
+   is configured. Keep refusing if no mail transport is configured (never mark delivered
+   without sending). Development with no transport keeps today's console fallback.
 6. OPEN_LINK_BASE_URL: set it in the production and local env files and in
    deploy/ docs. The value is the public page from Backend-24 (decision D-15), e.g.
    https://<public domain>/open. The worker already refuses to deliver without it in
@@ -1985,9 +1990,9 @@ Changes
 
 Acceptance criteria
 - A sealed capsule addressed to a real email address arrives in that inbox at unlock time,
-  and its button opens the Backend-24 page.
-- A Resend failure (bad key) leaves the attempt "failed" with an error_code, retries next
-  day, and the sender gets "couldn't deliver".
+  sent through ZeptoMail, and its button opens the Backend-24 page.
+- An SMTP failure (e.g. wrong SMTP_PASSWORD) leaves the attempt "failed" with an error_code,
+  retries next day, and the sender gets "couldn't deliver".
 - A retry sends a new link, and the earlier link stops working (token rotation, existing).
 - Unit tests mock MailService for success and failure; the existing worker e2e still passes.
 ```
@@ -1995,13 +2000,13 @@ Acceptance criteria
 **Steps To Reproduce** (how to test)
 
 ```text
-1. Set RESEND_API_KEY (test key), MAIL_FROM on the verified domain, and
+1. Use the existing ZeptoMail SMTP settings in backend/.env, and set
    OPEN_LINK_BASE_URL=<Backend-24 page URL>. Restart the API and worker.
 2. Create a capsule, add yourself as recipient by email, seal with unlock 2 minutes ahead.
 3. Within a few minutes the email arrives: correct sender name and title, no note text.
 4. Click the button: the Backend-24 page opens and shows the capsule.
-5. Sender's app: Notifications shows "delivered".
-6. Set a wrong RESEND_API_KEY and repeat: no email, delivery_attempts row is "failed"
+5. Sender's app: Notifications shows "delivered". delivery_attempts.provider is "zeptomail".
+6. Set a wrong SMTP_PASSWORD and repeat: no email, delivery_attempts row is "failed"
    with an error_code, sender sees "couldn't deliver".
 ```
 
@@ -2010,11 +2015,13 @@ Acceptance criteria
 ```text
 Depends on: Backend-24 for the page the link opens (the email can be built and tested against
 the dev API link first). Decision D-15 for the public domain.
-Needs from management: Resend account, verified sending domain (SPF/DKIM), production key.
+Mail provider: ZeptoMail over SMTP is already configured and sending sign-in codes. Check that
+the production MAIL_FROM sender is allowed for this kind of email in the ZeptoMail account
+(transactional mail; ZeptoMail does not allow bulk/marketing mail).
 No migration.
 Files: backend/src/worker/delivery.gateway.ts, backend/src/worker/capsule-delivery.handler.ts,
 backend/src/mail/mail.service.ts, backend/src/config/env.schema.ts.
-Related tasks: Backend-29 (SES fallback), Backend-28 (SMS/WhatsApp), Backend-31 (push for registered recipients).
+Related tasks: Backend-29 (fallback provider), Backend-28 (SMS/WhatsApp), Backend-31 (push for registered recipients).
 ```
 
 ---
@@ -2343,7 +2350,7 @@ so that a capsule is never lost because of one channel.
 
 Acceptance criteria
 - A recipient with preferred channel SMS or WhatsApp receives the link on that channel.
-- If Resend fails, the email is sent through Amazon SES before the attempt is marked failed.
+- If ZeptoMail fails, the email is sent through a second provider (Amazon SES) before the attempt is marked failed.
 ```
 
 **Steps To Reproduce** (how to check the story is done)
@@ -2351,7 +2358,7 @@ Acceptance criteria
 ```text
 1. Add a recipient by phone with channel SMS; seal with unlock in 2 minutes: the SMS arrives with the link.
 2. Repeat with WhatsApp.
-3. Break the Resend key and deliver to an email recipient: it still arrives, through SES.
+3. Break the ZeptoMail SMTP password and deliver to an email recipient: it still arrives, through SES.
 ```
 
 **Additional Information**
@@ -2412,7 +2419,7 @@ No migration.
 
 | Summary | Assign To | Priority | Estimate | Tags |
 | --- | --- | --- | --- | --- |
-| `[Backend-29] Delivery email falls back to Amazon SES when Resend fails` | Akshara Peraka | Low | 06:00 | `backend,worker,email,delivery` |
+| `[Backend-29] Delivery email falls back to Amazon SES when ZeptoMail fails` | Akshara Peraka | Low | 06:00 | `backend,worker,email,delivery` |
 
 **Description**
 
@@ -2422,19 +2429,19 @@ One provider's outage must not stop a capsule (the plan in delivery.gateway.ts c
 
 Changes
 1. MailService: SES transport (SMTP credentials or the AWS SDK), configured by env.
-2. For capsule delivery email: try Resend; on a provider error (not a bad address), try SES.
+2. For capsule delivery email: try ZeptoMail; on a provider error (not a bad address), try SES.
 3. Record the provider that actually sent in delivery_attempts.provider.
 4. Never send twice: only fall back when the first provider clearly did not accept the message.
 
 Acceptance criteria
-- With a broken Resend key and a working SES config, the email still arrives, and
+- With a broken ZeptoMail SMTP password and a working SES config, the email still arrives, and
   delivery_attempts.provider is "ses".
 ```
 
 **Steps To Reproduce** (how to test)
 
 ```text
-1. Set a wrong RESEND_API_KEY and valid SES settings. Deliver a capsule: it arrives via SES.
+1. Set a wrong SMTP_PASSWORD (ZeptoMail) and valid SES settings. Deliver a capsule: it arrives via SES.
 2. Remove SES settings too: the attempt is failed and retried, as in Backend-23.
 ```
 
@@ -3338,3 +3345,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-03 | Milestone named **MandM-Release-2** (number not assigned yet); §5b renamed to match. **Backend-25 to Backend-33 assigned to Akshara Peraka** (with Backend-22 to Backend-24, all new backend work is hers), along with migration slots 7 to 10. **Backend-31** now also covers device registration (`POST /me/devices`): the `devices` table exists but no endpoint does, so no app could register for push. Estimate 08:00 → 10:00. **New mobile tasks Mobile-12 to Mobile-18** for the stories: replies on capsule detail, editing the date on a sealed capsule, Received tab and viewer, App Links for `/open/{token}`, FCM push, capsule covers, person photo upload. MOB-02 is carried into the milestone for UserStory-08. Mobile owners not yet assigned. |
 | 2026-12-03 | MandM-Release-2 has milestone number **#2612.01**. **User stories rewritten as full ticket cards** matching the portal's story form (Summary, Description, Assign To, Priority, Milestone, Steps To Reproduce, Additional Information, Tags, Estimate left empty, Task Type User Story). Story owners: Akshara Peraka for UserStory-01 to UserStory-08, Omsai for UserStory-09 to UserStory-11. **Renamed in this milestone:** US- → UserStory-, BE- → Backend-, MOB- → Mobile-. The new IDs are renamed everywhere in this file. Tickets from #2611.02 keep their old IDs, and carried-over ones are shown as e.g. Backend-02 (was BE-02). |
 | 2026-12-03 | **Naming rule for task IDs.** New tasks use full names: `Backend-`, `Mobile-`, `Admin-`, `UserStory-`. Existing IDs are not renamed in code, commits, migrations or portal tickets; a mapping line at the top of this file (BE-xx = Backend-xx, MOB-xx = Mobile-xx, ADM-xx = Admin-xx) covers them. §1 "Other rules" updated to match. |
+| 2026-12-03 | **Backend-23 updated for ZeptoMail.** Email is already sent through ZeptoMail over SMTP (`smtp.zeptomail.in`), so the task no longer sets up Resend: it wires capsule delivery into the existing MailService, records the provider as `zeptomail`, and sets `OPEN_LINK_BASE_URL`. Estimate 10:00 → 08:00; blocker "Resend domain" removed. UserStory-01 total 34:00 → 32:00, backend total 172:00 → 170:00. UserStory-04 and Backend-29 now describe SES as the fallback when ZeptoMail fails. |
