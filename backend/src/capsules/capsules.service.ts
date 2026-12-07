@@ -346,29 +346,148 @@ export class CapsulesService {
    * raises `23514`, which `translatingPgErrors` turns into a 400 — so the
    * rule is enforced once, in the database, for every writer including a
    * future admin tool or a migration script.
+   *
+   * The one exception is a new `unlockAt` on a sealed capsule (BE-27): the
+   * delivery job must move with it, in this transaction, through
+   * `app_reschedule_capsule_delivery()` (0030). No notification or reminder
+   * is keyed to the unlock date (BE-15 producers fire on delivery, failure
+   * and replies), so nothing else moves.
    */
   async update(capsuleId: string, body: UpdateCapsuleDto) {
     if (Object.keys(body).length === 0) {
       throw new BadRequestException('Nothing to change');
     }
 
+    const actor = ActorContext.userId();
+
     return translatingPgErrors(() =>
       this.db.tx(async (tx) => {
-        const updated = await tx.execute<{ id: string; state: string }>(sql`
+        /**
+         * A new date on a sealed capsule moves its delivery (BE-27).
+         *
+         * Read first, under a row lock, so the old date for the audit entry
+         * and the decision below see the same row the UPDATE writes.
+         */
+        const before = await tx.execute<{
+          state: string;
+          vault_id: string;
+          unlock_at: Date | null;
+          changes_date: boolean;
+          is_future: boolean;
+          horizon_days: string | null;
+        }>(sql`
+          SELECT c.state, c.vault_id, c.unlock_at,
+                 (${body.unlockAt ?? null}::timestamptz IS NOT NULL
+                  AND ${body.unlockAt ?? null}::timestamptz
+                      IS DISTINCT FROM c.unlock_at) AS changes_date,
+                 -- The database's clock, as seal() uses.
+                 (${body.unlockAt ?? null}::timestamptz > now()) IS TRUE AS is_future,
+                 (EXTRACT(epoch FROM ${body.unlockAt ?? null}::timestamptz - now())
+                   / 86400)::text AS horizon_days
+            FROM capsules c
+           WHERE c.id = ${capsuleId}
+             FOR UPDATE
+        `);
+
+        const c = before.rows[0];
+        if (!c) throw new NotFoundException();
+
+        const reschedule = c.changes_date && c.state !== 'draft';
+
+        if (reschedule) {
+          // Too late to move: the worker has it, or it has arrived. Checked
+          // before the freeze trigger, whose 400 would say "frozen" about a
+          // capsule that is in fact already on its way.
+          if (['delivering', 'delivered', 'opened', 'failed'].includes(c.state)) {
+            throw new ConflictException(
+              `This capsule is ${c.state}; its date can no longer change.`,
+            );
+          }
+
+          if (c.state === 'sealed') {
+            if (!c.is_future) {
+              throw new BadRequestException(
+                'That unlock time has already passed. Choose a future date.',
+              );
+            }
+
+            // A later date must still fit the plan, as at seal. The pending
+            // count is not asked again: this capsule is already one of them.
+            const ent = await tx.execute<{
+              max_pending_capsules: number | null;
+              max_capsule_horizon_days: number | null;
+              pending_now: string;
+            }>(sql`SELECT * FROM app_sealing_entitlement(${actor})`);
+            const e = ent.rows[0];
+            this.assertEntitled(e && { ...e, max_pending_capsules: null }, c.horizon_days);
+          }
+        }
+
+        /**
+         * `editable_until` shrinks with an earlier date, by the same `LEAST`
+         * rule seal() uses, so the window never outlives the unlock. It is not
+         * one of the columns `capsule_freeze()` guards, and it only moves
+         * here for a sealed capsule whose date changes.
+         */
+        const updated = await tx.execute<{
+          id: string;
+          state: string;
+          unlock_at: Date | null;
+          editable_until: Date | null;
+        }>(sql`
           UPDATE capsules SET
             title           = COALESCE(${body.title ?? null}, title),
             sender_note     = COALESCE(${body.note ?? null}, sender_note),
             unlock_at       = COALESCE(${body.unlockAt ?? null}, unlock_at),
             unlock_timezone = COALESCE(${body.unlockTimezone ?? null}, unlock_timezone),
+            editable_until  = CASE
+              WHEN ${reschedule && c.state === 'sealed'}::boolean
+                THEN LEAST(editable_until, ${body.unlockAt ?? null}::timestamptz)
+              ELSE editable_until
+            END,
             updated_at      = now()
           WHERE id = ${capsuleId}
-          RETURNING id, state
+          RETURNING id, state, unlock_at, editable_until
         `);
 
         const row = updated.rows[0];
         if (!row) throw new NotFoundException();
 
-        return { id: row.id, state: row.state };
+        if (reschedule && row.state === 'sealed') {
+          // In this transaction: a date the delivery does not follow is the
+          // bug this exists to fix, so both commit or neither does.
+          const moved = await tx.execute<{ outcome: string }>(sql`
+            SELECT app_reschedule_capsule_delivery(${capsuleId}) AS outcome
+          `);
+          const outcome = moved.rows[0]?.outcome;
+
+          if (outcome === 'running' || outcome === 'not_sealed') {
+            throw new ConflictException(
+              'This capsule is being delivered right now; its date can no longer change.',
+            );
+          }
+
+          await tx.execute(sql`
+            INSERT INTO audit_logs
+              (id, actor_type, actor_id, vault_id, action, resource_type, resource_id, metadata)
+            VALUES (uuid_generate_v7(), 'user', ${actor}, ${c.vault_id},
+                    'capsule.rescheduled', 'capsule', ${capsuleId},
+                    ${JSON.stringify({
+                      from: c.unlock_at ? new Date(c.unlock_at).toISOString() : null,
+                      to: row.unlock_at ? new Date(row.unlock_at).toISOString() : null,
+                      job: outcome,
+                    })}::jsonb)
+          `);
+
+          this.logger.log(`Capsule ${capsuleId} rescheduled by ${actor} (${outcome})`);
+        }
+
+        return {
+          id: row.id,
+          state: row.state,
+          unlockAt: row.unlock_at,
+          editableUntil: row.editable_until,
+        };
       }),
     );
   }

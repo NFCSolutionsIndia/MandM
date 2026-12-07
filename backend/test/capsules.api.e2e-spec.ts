@@ -375,6 +375,226 @@ describe('capsules API', () => {
     expect(rows[0].sender_note).toContain('asleep on my shoulder');
   });
 
+  // ── a new date moves the delivery (BE-27) ───────────────────────────────
+
+  describe('rescheduling a sealed capsule', () => {
+    const inMinutes = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+
+    /** A sealed capsule with one recipient, unlocking `minutes` from now. */
+    const sealedCapsule = async (minutes: number): Promise<string> => {
+      const created = await request(app.getHttpServer())
+        .post(`/api/v1/vaults/${vaultId}/capsules`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'Moved', unlockKind: 'datetime', unlockAt: inMinutes(minutes) })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${created.body.id}/recipients`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Aarti', email: 'aarti@example.com' })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${created.body.id}/seal`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      return created.body.id as string;
+    };
+
+    const jobs = async (id: string) =>
+      (
+        await harness.ownerPool.query<{ id: string; state: string; run_at: Date }>(
+          `SELECT id, state, run_at FROM scheduled_jobs
+            WHERE kind = 'capsule_delivery' AND payload->>'capsuleId' = $1
+            ORDER BY created_at`,
+          [id],
+        )
+      ).rows;
+
+    const capsule = async (id: string) =>
+      (
+        await harness.ownerPool.query<{
+          unlock_at: Date;
+          editable_until: Date;
+          window_inside: boolean;
+        }>(
+          `SELECT unlock_at, editable_until, editable_until <= unlock_at AS window_inside
+             FROM capsules WHERE id = $1`,
+          [id],
+        )
+      ).rows[0];
+
+    const audits = async (id: string) =>
+      (
+        await harness.ownerPool.query<{ actor_id: string; metadata: Record<string, string> }>(
+          `SELECT actor_id, metadata FROM audit_logs
+            WHERE action = 'capsule.rescheduled' AND resource_id = $1`,
+          [id],
+        )
+      ).rows;
+
+    it('an earlier date moves the pending job to it and shrinks the window', async () => {
+      const id = await sealedCapsule(365 * 24 * 60);
+      const [old] = await jobs(id);
+      const next = inMinutes(5);
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ unlockAt: next })
+        .expect(200);
+      expect(res.body.state).toBe('sealed');
+
+      const after = await jobs(id);
+      // The same job, moved, not a second one beside it.
+      expect(after).toHaveLength(1);
+      expect(after[0].id).toBe(old.id);
+      expect(after[0].state).toBe('pending');
+      expect(after[0].run_at.toISOString()).toBe(next);
+
+      const c = await capsule(id);
+      expect(c.unlock_at.toISOString()).toBe(next);
+      // Seal gave a 15-minute window; a 5-minute unlock must close it first.
+      expect(c.window_inside).toBe(true);
+
+      const trail = await audits(id);
+      expect(trail).toHaveLength(1);
+      expect(trail[0].metadata.from).toBe(old.run_at.toISOString());
+      expect(trail[0].metadata.to).toBe(next);
+    });
+
+    it('a later date moves the job out, so nothing is claimed early', async () => {
+      const id = await sealedCapsule(10);
+      const before = await capsule(id);
+      const next = inMinutes(2 * 365 * 24 * 60);
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ unlockAt: next })
+        .expect(200);
+
+      const after = await jobs(id);
+      expect(after).toHaveLength(1);
+      expect(after[0].run_at.toISOString()).toBe(next);
+
+      // Not due: the worker's claim (`run_at <= now()`) cannot see it.
+      const { rows } = await harness.ownerPool.query<{ due: boolean }>(
+        `SELECT run_at <= now() AS due FROM scheduled_jobs WHERE id = $1`,
+        [after[0].id],
+      );
+      expect(rows[0].due).toBe(false);
+
+      // A later date never lengthens the window.
+      expect((await capsule(id)).editable_until.getTime()).toBe(
+        before.editable_until.getTime(),
+      );
+    });
+
+    it('creates the job when there is no pending one', async () => {
+      const id = await sealedCapsule(60);
+      await harness.ownerPool.query(
+        `UPDATE scheduled_jobs SET state = 'completed', completed_at = now()
+          WHERE payload->>'capsuleId' = $1`,
+        [id],
+      );
+      const next = inMinutes(30);
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ unlockAt: next })
+        .expect(200);
+
+      const pending = (await jobs(id)).filter((j) => j.state === 'pending');
+      expect(pending).toHaveLength(1);
+      expect(pending[0].run_at.toISOString()).toBe(next);
+      expect((await audits(id))[0].metadata.job).toBe('created');
+    });
+
+    it('refuses a date in the past and leaves the job alone', async () => {
+      const id = await sealedCapsule(60);
+      const [old] = await jobs(id);
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ unlockAt: '2020-01-01T00:00:00Z' })
+        .expect(400);
+
+      expect((await jobs(id))[0].run_at.getTime()).toBe(old.run_at.getTime());
+    });
+
+    it('after the window closes: 400, as before, and nothing moves', async () => {
+      const id = await sealedCapsule(60);
+      const [old] = await jobs(id);
+      await harness.ownerPool.query(
+        `UPDATE capsules SET editable_until = now() - interval '1 minute' WHERE id = $1`,
+        [id],
+      );
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ unlockAt: inMinutes(30) })
+        .expect(400);
+
+      expect((await jobs(id))[0].run_at.getTime()).toBe(old.run_at.getTime());
+      expect((await capsule(id)).unlock_at.getTime()).toBe(old.run_at.getTime());
+      expect(await audits(id)).toHaveLength(0);
+    });
+
+    it('refuses with 409 while a worker holds the job, and rolls the date back', async () => {
+      const id = await sealedCapsule(60);
+      const [old] = await jobs(id);
+      await harness.ownerPool.query(
+        `UPDATE scheduled_jobs
+            SET state = 'running', locked_by = 'test', locked_until = now() + interval '5 minutes'
+          WHERE id = $1`,
+        [old.id],
+      );
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ unlockAt: inMinutes(30) })
+        .expect(409);
+
+      // The date and the delivery still agree.
+      expect((await capsule(id)).unlock_at.getTime()).toBe(old.run_at.getTime());
+      expect((await jobs(id))[0].run_at.getTime()).toBe(old.run_at.getTime());
+      expect(await audits(id)).toHaveLength(0);
+    });
+
+    it('refuses with 409 once the capsule is delivering or delivered', async () => {
+      for (const state of ['delivering', 'delivered']) {
+        const id = await sealedCapsule(60);
+        await harness.ownerPool.query(`UPDATE capsules SET state = $2 WHERE id = $1`, [
+          id,
+          state,
+        ]);
+
+        await request(app.getHttpServer())
+          .patch(`/api/v1/capsules/${id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ unlockAt: inMinutes(30) })
+          .expect(409);
+      }
+    });
+
+    it('an edit that keeps the date leaves the job and the trail alone', async () => {
+      const id = await sealedCapsule(60);
+      const [old] = await jobs(id);
+
+      await request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title: 'Renamed', unlockAt: old.run_at.toISOString() })
+        .expect(200);
+
+      expect((await jobs(id))[0].run_at.getTime()).toBe(old.run_at.getTime());
+      expect(await audits(id)).toHaveLength(0);
+    });
+  });
+
   // ── the recipient's side ────────────────────────────────────────────────
 
   it('a token opens nothing before the capsule is delivered', async () => {
