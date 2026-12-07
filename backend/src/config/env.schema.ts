@@ -246,6 +246,31 @@ export const envSchema = z.object({
   /** The envelope sender. Must be a domain verified with the provider. */
   MAIL_FROM: z.string().optional().default('Moments & Memories <noreply@localhost>'),
 
+  // ─── Push (BE-31) ──────────────────────────────────────────────────────
+  //
+  // Optional, each provider on its own. Absent, the worker logs the push it
+  // would have sent: push is an extra on top of the email or SMS that
+  // actually delivers a capsule, so a missing key must never block delivery.
+  //
+  // Private keys are PEM text; "\n" written literally (as one-line env files
+  // need) is turned back into newlines when read.
+
+  /** FCM HTTP v1, from the Firebase service account JSON. */
+  FCM_PROJECT_ID: z.string().min(1).optional(),
+  FCM_CLIENT_EMAIL: z.string().email().optional(),
+  FCM_PRIVATE_KEY: z.string().min(1).optional(),
+
+  /** APNs token auth: the .p8 key, its id, the team, and the app's bundle id. */
+  APNS_KEY_ID: z.string().min(1).optional(),
+  APNS_TEAM_ID: z.string().min(1).optional(),
+  APNS_PRIVATE_KEY: z.string().min(1).optional(),
+  APNS_BUNDLE_ID: z.string().min(1).optional(),
+  /** `true` for App Store / TestFlight builds, `false` for development builds. */
+  APNS_PRODUCTION: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === 'true'),
+
   // ─── Object storage ────────────────────────────────────────────────────
   //
   // Cloudflare R2, which speaks the S3 API. Chosen for zero egress fees:

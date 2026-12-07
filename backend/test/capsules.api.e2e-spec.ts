@@ -1439,4 +1439,78 @@ describe('capsules API', () => {
       await received(recipientToken).query({ cursor: 'nope' }).expect(400);
     });
   });
+
+  // ── registering a phone for push (BE-31) ────────────────────────────────
+
+  describe('devices', () => {
+    const PHONE = 'fcm-registration-token-0123456789abcdef';
+
+    const register = (as: string, body: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .post('/api/v1/me/devices')
+        .set('Authorization', `Bearer ${as}`)
+        .send(body);
+
+    it('registers a phone, and the same token again is the same row', async () => {
+      const first = await register(token, {
+        token: PHONE,
+        pushProvider: 'fcm',
+        platform: 'android',
+        appVersion: '1.4.0',
+      }).expect(201);
+      const again = await register(token, {
+        token: PHONE,
+        pushProvider: 'fcm',
+        platform: 'android',
+        appVersion: '1.5.0',
+      }).expect(201);
+
+      expect(again.body.id).toBe(first.body.id);
+      const { rows } = await harness.ownerPool.query<{ app_version: string }>(
+        `SELECT app_version FROM devices WHERE id = $1`,
+        [first.body.id],
+      );
+      expect(rows[0].app_version).toBe('1.5.0');
+    });
+
+    it('a phone signed into another account moves to it', async () => {
+      const mine = await register(token, { token: PHONE, pushProvider: 'fcm', platform: 'android' })
+        .expect(201);
+      const theirs = await register(strangerToken, {
+        token: PHONE,
+        pushProvider: 'fcm',
+        platform: 'android',
+      }).expect(201);
+      expect(theirs.body.id).toBe(mine.body.id);
+
+      const { rows } = await harness.ownerPool.query<{ email: string }>(
+        `SELECT u.email FROM devices d JOIN users u ON u.id = d.user_id WHERE d.id = $1`,
+        [mine.body.id],
+      );
+      expect(rows[0].email).toBe(STRANGER);
+
+      // The previous account can no longer remove what is not theirs.
+      await request(app.getHttpServer())
+        .delete(`/api/v1/me/devices/${mine.body.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(404);
+
+      await request(app.getHttpServer())
+        .delete(`/api/v1/me/devices/${mine.body.id}`)
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .expect(204);
+    });
+
+    it('refuses apns on android and a missing token', async () => {
+      await register(token, { token: PHONE, pushProvider: 'apns', platform: 'android' }).expect(400);
+      await register(token, { pushProvider: 'fcm', platform: 'android' }).expect(400);
+    });
+
+    it('needs a session', async () => {
+      await request(app.getHttpServer())
+        .post('/api/v1/me/devices')
+        .send({ token: PHONE, pushProvider: 'fcm', platform: 'android' })
+        .expect(401);
+    });
+  });
 });

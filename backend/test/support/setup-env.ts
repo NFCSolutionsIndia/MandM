@@ -95,3 +95,13 @@ process.env.SMTP_HOST = '';
 process.env.SMTP_USERNAME = '';
 process.env.SMTP_PASSWORD = '';
 process.env.RESEND_API_KEY = '';
+
+// Push (BE-31): never reach Firebase or Apple from a test. The worker then
+// logs the push it would have sent, and the e2e suite swaps PushService.
+process.env.FCM_PROJECT_ID = '';
+process.env.FCM_CLIENT_EMAIL = '';
+process.env.FCM_PRIVATE_KEY = '';
+process.env.APNS_KEY_ID = '';
+process.env.APNS_TEAM_ID = '';
+process.env.APNS_PRIVATE_KEY = '';
+process.env.APNS_BUNDLE_ID = '';

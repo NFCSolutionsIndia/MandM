@@ -8,6 +8,7 @@ import { DbService } from '../db/db.service.js';
 import { DeliveryGateway } from './delivery.gateway.js';
 import type { ClaimedJob } from './job-queue.service.js';
 import { CapsuleNotices } from './notifications/capsule-notices.js';
+import { PushService } from './push/push.service.js';
 
 /**
  * Delivering a capsule — the thing the whole product is for.
@@ -53,6 +54,7 @@ export class CapsuleDeliveryHandler {
     private readonly db: DbService,
     private readonly gateway: DeliveryGateway,
     private readonly notices: CapsuleNotices,
+    private readonly push: PushService,
     config: ConfigService<Env, true>,
   ) {
     const configured = config.get('OPEN_LINK_BASE_URL', { infer: true });
@@ -158,17 +160,64 @@ export class CapsuleDeliveryHandler {
       );
     }
 
-    await this.db.workerTx((tx) =>
-      tx.execute(sql`
+    // Delivered, and — in the same transaction — each recipient who is a
+    // verified account holder is linked to it (BE-30, D-16: never before).
+    const matched = await this.db.workerTx(async (tx) => {
+      const turned = await tx.execute<{ id: string }>(sql`
         UPDATE capsules
            SET state = 'delivered', delivered_at = COALESCE(delivered_at, now())
          WHERE id = ${capsuleId}
-      `),
-    );
+           AND state IN ('sealed', 'delivering')
+        RETURNING id
+      `);
+      if (!turned.rows[0]) return null;
+
+      const linked = await tx.execute<{ user_id: string }>(sql`
+        SELECT DISTINCT user_id FROM app_link_delivered_recipients(${capsuleId})
+      `);
+      return linked.rows.map((r) => r.user_id);
+    });
 
     this.logger.log(
       `Capsule ${capsuleId} delivered to ${delivered} recipient(s).`,
     );
+
+    // Only on the transition, so a retried job never pushes twice.
+    if (matched?.length) {
+      await this.pushArrival(capsuleId, first.sender_name, matched);
+    }
+  }
+
+  /**
+   * A push to every phone of every matched recipient (BE-31).
+   *
+   * After the commit, and outside it: the email or SMS already decided
+   * "delivered", and nothing here may undo or delay that. The push carries
+   * only who it is from and the in-app route — never the link token, never
+   * the title or the note.
+   */
+  private async pushArrival(
+    capsuleId: string,
+    senderName: string | null,
+    userIds: string[],
+  ): Promise<void> {
+    const message = {
+      title: 'A capsule has arrived',
+      body: `${senderName?.trim() || 'Someone who loves you'} left you a message.`,
+      link: `mm://received-capsules/${capsuleId}`,
+    };
+
+    for (const userId of userIds) {
+      try {
+        const s = await this.push.sendToUser(userId, message);
+        this.logger.log(
+          `Push for capsule ${capsuleId}: ${s.sent} sent, ${s.dead} dead, ` +
+            `${s.failed} failed, ${s.skipped} skipped.`,
+        );
+      } catch (error) {
+        this.logger.warn(`Push for capsule ${capsuleId} failed: ${(error as Error).message}`);
+      }
+    }
   }
 
   /**

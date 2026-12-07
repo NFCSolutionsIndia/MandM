@@ -13,6 +13,7 @@ import { NotificationDispatcher } from './notifications/notification-dispatcher.
 import { NotificationSweeps } from './notifications/notification-sweeps.service.js';
 import { NotificationWriter } from './notifications/notification-writer.js';
 import { OccasionRemindersProducer } from './notifications/occasion-reminders.producer.js';
+import { PushService } from './push/push.service.js';
 import { WorkerService } from './worker.service.js';
 
 /**
@@ -37,6 +38,8 @@ import { WorkerService } from './worker.service.js';
     JobQueueService,
     DeliveryGateway,
     CapsuleDeliveryHandler,
+    // Push to recipients with the app (BE-31).
+    PushService,
     // Notification producers (BE-15).
     NotificationWriter,
     CapsuleNotices,
@@ -50,6 +53,7 @@ import { WorkerService } from './worker.service.js';
     WorkerService,
     JobQueueService,
     CapsuleDeliveryHandler,
+    PushService,
     NotificationSweeps,
     OccasionRemindersProducer,
     CapsuleRepliesProducer,

@@ -6,6 +6,7 @@ import { DeliveryGateway, type DeliveryMessage } from '../src/worker/delivery.ga
 import { WorkerModule } from '../src/worker/worker.module.js';
 import { JobQueueService } from '../src/worker/job-queue.service.js';
 import { WorkerService } from '../src/worker/worker.service.js';
+import { PushService, type PushMessage, type PushOutcome } from '../src/worker/push/push.service.js';
 import { connect, disconnect, resetDatabase, type Harness } from './support/database.js';
 
 /**
@@ -62,6 +63,7 @@ describe('the delivery engine', () => {
     channel?: string;
     unlockAt?: string;
     state?: string;
+    email?: string;
   } = {}) {
     const channel = options.channel ?? 'email';
     const unlockAt = options.unlockAt ?? "now() - interval '5 minutes'";
@@ -77,9 +79,9 @@ describe('the delivery engine', () => {
 
     await ownerPool.query(
       `INSERT INTO capsule_recipients (id, capsule_id, vault_id, name, email, preferred_channel, access_token_hash)
-       VALUES (uuid_generate_v7(), $1::uuid, $2::uuid, 'Aaji', 'aaji@example.com', $3,
+       VALUES (uuid_generate_v7(), $1::uuid, $2::uuid, 'Aaji', $4, $3,
                encode(sha256(($1::uuid)::text::bytea),'hex'))`,
-      [capsule, VAULT, channel],
+      [capsule, VAULT, channel, options.email ?? 'aaji@example.com'],
     );
 
     const job = await ownerPool.query<{ id: string }>(
@@ -472,5 +474,114 @@ describe('the delivery engine', () => {
       [seeded.capsuleId],
     );
     expect(capsule[0].state).not.toBe('delivered');
+  });
+
+  // ── a recipient who has the app (BE-30, BE-31) ──────────────────────────
+
+  describe('push to a matched recipient', () => {
+    const MATCHED = '01900000-0000-7000-8000-00000000bb01';
+    const UNVERIFIED = '01900000-0000-7000-8000-00000000bb02';
+
+    /** What FCM was asked to send, and what it will answer next. */
+    const pushed: { token: string; message: PushMessage }[] = [];
+    let answer: PushOutcome = 'sent';
+
+    beforeAll(async () => {
+      await ownerPool.query(
+        `INSERT INTO users (id, email, name, email_verified_at)
+         VALUES ($1, 'kiran.app@example.com', 'Kiran', now()),
+                ($2, 'not.proved@example.com', 'Nobody', NULL)`,
+        [MATCHED, UNVERIFIED],
+      );
+      await ownerPool.query(
+        `INSERT INTO devices (id, user_id, device_token, push_provider, platform)
+         VALUES (uuid_generate_v7(), $1, 'fcm-token-kiran-0000000001', 'fcm', 'android'),
+                (uuid_generate_v7(), $2, 'fcm-token-nobody-000000001', 'fcm', 'android')`,
+        [MATCHED, UNVERIFIED],
+      );
+
+      // Stand in for Firebase; the rest of PushService runs as it does live.
+      const push = app.get(PushService);
+      push.sendFcm = async (token, message) => {
+        pushed.push({ token, message });
+        return answer;
+      };
+    });
+
+    it('links the recipient at delivery and pushes the in-app route, nothing else', async () => {
+      const seeded = await seedCapsule({ email: 'kiran.app@example.com' });
+      await worker.tick();
+
+      const { rows } = await ownerPool.query<{ user_id: string | null }>(
+        'SELECT user_id FROM capsule_recipients WHERE capsule_id = $1',
+        [seeded.capsuleId],
+      );
+      expect(rows[0].user_id).toBe(MATCHED);
+
+      const mine = pushed.filter((p) => p.message.link.endsWith(seeded.capsuleId));
+      expect(mine).toHaveLength(1);
+      expect(mine[0].token).toBe('fcm-token-kiran-0000000001');
+      expect(mine[0].message.link).toBe(`mm://received-capsules/${seeded.capsuleId}`);
+
+      // Never the link token, the title or the note.
+      const text = JSON.stringify(mine[0].message);
+      expect(text).not.toContain(lastTokenFor(seeded.capsuleId));
+      expect(text).not.toContain('For her eighteenth');
+
+      const { rows: device } = await ownerPool.query<{ failure_count: number; last_success_at: Date | null }>(
+        `SELECT failure_count, last_success_at FROM devices WHERE user_id = $1`,
+        [MATCHED],
+      );
+      expect(device[0].last_success_at).not.toBeNull();
+    });
+
+    it('an unverified address is not matched and gets no push', async () => {
+      const before = pushed.length;
+      const seeded = await seedCapsule({ email: 'not.proved@example.com' });
+      await worker.tick();
+
+      const { rows } = await ownerPool.query<{ user_id: string | null; state: string }>(
+        `SELECT r.user_id, c.state FROM capsule_recipients r JOIN capsules c ON c.id = r.capsule_id
+          WHERE r.capsule_id = $1`,
+        [seeded.capsuleId],
+      );
+      expect(rows[0].state).toBe('delivered');
+      expect(rows[0].user_id).toBeNull();
+      expect(pushed.length).toBe(before);
+    });
+
+    it('a push that fails changes nothing about delivery', async () => {
+      answer = 'failed';
+      const seeded = await seedCapsule({ email: 'kiran.app@example.com' });
+      await worker.tick();
+
+      const { rows } = await ownerPool.query<{ state: string }>(
+        'SELECT state FROM capsules WHERE id = $1',
+        [seeded.capsuleId],
+      );
+      expect(rows[0].state).toBe('delivered');
+
+      const { rows: job } = await ownerPool.query<{ state: string }>(
+        'SELECT state FROM scheduled_jobs WHERE id = $1',
+        [seeded.jobId],
+      );
+      expect(job[0].state).toBe('completed');
+
+      const { rows: device } = await ownerPool.query<{ failure_count: number }>(
+        `SELECT failure_count FROM devices WHERE user_id = $1`,
+        [MATCHED],
+      );
+      expect(device[0].failure_count).toBe(1);
+    });
+
+    it('forgets a token the provider says is dead', async () => {
+      answer = 'dead';
+      await seedCapsule({ email: 'kiran.app@example.com' });
+      await worker.tick();
+
+      const { rows } = await ownerPool.query(`SELECT id FROM devices WHERE user_id = $1`, [MATCHED]);
+      expect(rows).toHaveLength(0);
+      answer = 'sent';
+    });
   });
 });
