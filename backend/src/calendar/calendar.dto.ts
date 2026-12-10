@@ -90,5 +90,11 @@ export interface CalendarItem {
   recurrence: 'none' | 'yearly' | 'monthly';
   /** Capsules only: `sealed`, `delivering`, `delivered` or `opened`. */
   capsuleState: string | null;
+  /**
+   * Capsules only (BE-32): the chosen cover, else the first memory's. Signed,
+   * short-lived. Null for other types and for a capsule with no picture.
+   */
+  coverUrl: string | null;
+  coverThumbUrl: string | null;
   person: CalendarPerson | null;
 }

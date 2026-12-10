@@ -1440,6 +1440,252 @@ describe('capsules API', () => {
     });
   });
 
+  // ── a capsule's cover photo (BE-32) ─────────────────────────────────────
+
+  describe('cover photo', () => {
+    let coverCapsuleId: string;
+    let senderId: string;
+    const ids: Record<string, string> = {};
+    const keys: Record<string, string> = {};
+
+    /** Which storage key a signed URL in a response was made for. */
+    const keyOf = (url: string | null) => (url ? storage.signed.get(url)?.key : null);
+
+    async function newMemory(title: string, occurredAt: string, clientId: string) {
+      const res = await request(app.getHttpServer())
+        .post(`/api/v1/vaults/${vaultId}/memories`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ title, occurredAt, clientId })
+        .expect(201);
+      return res.body.id as string;
+    }
+
+    async function asset(
+      memory: string,
+      name: string,
+      kind: 'image' | 'video' | 'audio',
+      opts: { sortOrder?: number; derived?: boolean } = {},
+    ) {
+      const { rows } = await harness.ownerPool.query<{ id: string }>(
+        `SELECT uuid_generate_v7() AS id`,
+      );
+      const id = rows[0].id;
+      const base = `vault/${vaultId}/memory/${memory}/asset/${id}`;
+      keys[name] = `${base}/original`;
+      if (opts.derived) {
+        keys[`${name}.thumb`] = `${base}/thumb`;
+        if (kind === 'video') keys[`${name}.poster`] = `${base}/poster`;
+      }
+      await harness.ownerPool.query(
+        `INSERT INTO media_assets
+           (id, memory_id, vault_id, owner_id, kind, mime, bytes, storage_key,
+            thumb_key, poster_key, checksum_sha256, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, 1000, $7, $8, $9, repeat('b', 64), $10)`,
+        [
+          id,
+          memory,
+          vaultId,
+          senderId,
+          kind,
+          { image: 'image/jpeg', video: 'video/mp4', audio: 'audio/mp4' }[kind],
+          keys[name],
+          keys[`${name}.thumb`] ?? null,
+          keys[`${name}.poster`] ?? null,
+          opts.sortOrder ?? 0,
+        ],
+      );
+      ids[name] = id;
+      return id;
+    }
+
+    const patch = (body: Record<string, unknown>, as = token) =>
+      request(app.getHttpServer())
+        .patch(`/api/v1/capsules/${coverCapsuleId}`)
+        .set('Authorization', `Bearer ${as}`)
+        .send(body);
+
+    const getCapsule = async () =>
+      (
+        await request(app.getHttpServer())
+          .get(`/api/v1/capsules/${coverCapsuleId}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200)
+      ).body;
+
+    beforeAll(async () => {
+      const { rows } = await harness.ownerPool.query<{ id: string }>(
+        `SELECT id FROM users WHERE email = $1`,
+        [SENDER],
+      );
+      senderId = rows[0].id;
+
+      // The earliest memory: audio first in sort order (never a cover), two
+      // photos, and its own cover set to the one that is NOT first.
+      const early = await newMemory('Beach, 2010', '2010-06-01T00:00:00Z', 'c0000000-0000-4000-8000-000000000001');
+      await asset(early, 'audio', 'audio', { sortOrder: 0 });
+      await asset(early, 'photoSecond', 'image', { sortOrder: 2 });
+      await asset(early, 'photoFirst', 'image', { sortOrder: 1, derived: true });
+      await harness.ownerPool.query(`UPDATE memories SET cover_media_id = $2 WHERE id = $1`, [
+        early,
+        ids.photoSecond,
+      ]);
+
+      const later = await newMemory('First steps, 2020', '2020-06-01T00:00:00Z', 'c0000000-0000-4000-8000-000000000002');
+      await asset(later, 'video', 'video', { derived: true });
+
+      const outside = await newMemory('Not in the capsule', '2000-01-01T00:00:00Z', 'c0000000-0000-4000-8000-000000000003');
+      await asset(outside, 'outsider', 'image');
+
+      const created = await request(app.getHttpServer())
+        .post(`/api/v1/vaults/${vaultId}/capsules`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          title: 'Covered',
+          unlockKind: 'datetime',
+          // Soon, so it is at the top of Home and inside a short calendar range.
+          unlockAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+        })
+        .expect(201);
+      coverCapsuleId = created.body.id;
+
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${coverCapsuleId}/memories`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ memoryIds: [early, later] })
+        .expect(201);
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${coverCapsuleId}/recipients`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Aarti', email: 'cover-recipient@example.com' })
+        .expect(201);
+    });
+
+    it('with no chosen cover, uses the earliest memory’s own cover', async () => {
+      const c = await getCapsule();
+      expect(c.coverMediaId).toBeNull();
+      // The memory's cover wins over sort order; audio is never a cover.
+      expect(keyOf(c.coverUrl)).toBe(keys.photoSecond);
+      // No thumbnail made yet: the thumb URL still works, on the picture.
+      expect(keyOf(c.coverThumbUrl)).toBe(keys.photoSecond);
+    });
+
+    it('may be changed after sealing, when the message itself is frozen', async () => {
+      await request(app.getHttpServer())
+        .post(`/api/v1/capsules/${coverCapsuleId}/seal`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      await harness.ownerPool.query(
+        `UPDATE capsules SET editable_until = now() - interval '1 minute' WHERE id = $1`,
+        [coverCapsuleId],
+      );
+
+      const res = await patch({ coverMediaId: ids.video }).expect(200);
+      expect(res.body.coverMediaId).toBe(ids.video);
+      // A video's cover is its poster frame, never the video file.
+      expect(keyOf(res.body.coverUrl)).toBe(keys['video.poster']);
+      expect(keyOf(res.body.coverThumbUrl)).toBe(keys['video.thumb']);
+
+      // The freeze still holds for everything that IS the message.
+      await patch({ title: 'Rewritten' }).expect(400);
+    });
+
+    it('shows the new cover on Home, Calendar and the capsule list', async () => {
+      const home = await request(app.getHttpServer())
+        .get('/api/v1/moments/upcoming')
+        .query({ types: 'capsule', limit: 20 })
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const onHome = home.body.items.find((i: { id: string }) => i.id === coverCapsuleId);
+      expect(keyOf(onHome.coverThumbUrl)).toBe(keys['video.thumb']);
+      expect(keyOf(onHome.coverUrl)).toBe(keys['video.poster']);
+
+      const day = (offset: number) =>
+        new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      const calendar = await request(app.getHttpServer())
+        .get('/api/v1/calendar')
+        .query({ from: day(-1), to: day(2), types: 'capsule' })
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const onCalendar = calendar.body.items.find((i: { id: string }) => i.id === coverCapsuleId);
+      expect(keyOf(onCalendar.coverThumbUrl)).toBe(keys['video.thumb']);
+
+      const list = await request(app.getHttpServer())
+        .get(`/api/v1/vaults/${vaultId}/capsules`)
+        .query({ limit: 100 })
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const inList = list.body.capsules.find((c: { id: string }) => c.id === coverCapsuleId);
+      expect(inList.coverMediaId).toBe(ids.video);
+      expect(keyOf(inList.coverUrl)).toBe(keys['video.poster']);
+    });
+
+    it('gives other moment types no cover fields with values', async () => {
+      const home = await request(app.getHttpServer())
+        .get('/api/v1/moments/upcoming')
+        .query({ limit: 20 })
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      for (const item of home.body.items.filter((i: { type: string }) => i.type !== 'capsule')) {
+        expect(item.coverUrl).toBeNull();
+        expect(item.coverThumbUrl).toBeNull();
+      }
+    });
+
+    it('refuses a cover from outside the capsule, audio, or nothing at all', async () => {
+      for (const coverMediaId of [ids.outsider, ids.audio, '00000000-0000-4000-8000-000000000000']) {
+        const res = await patch({ coverMediaId }).expect(400);
+        expect(JSON.stringify(res.body)).toContain('coverMediaId');
+      }
+      expect((await getCapsule()).coverMediaId).toBe(ids.video);
+    });
+
+    it('lets only the owner choose it', async () => {
+      await patch({ coverMediaId: ids.photoFirst }, strangerToken).expect(404);
+    });
+
+    it('null clears the choice, back to the first memory’s cover', async () => {
+      const res = await patch({ coverMediaId: null }).expect(200);
+      expect(res.body.coverMediaId).toBeNull();
+      expect(keyOf(res.body.coverUrl)).toBe(keys.photoSecond);
+    });
+
+    it('ignores a chosen cover whose memory has been deleted', async () => {
+      await patch({ coverMediaId: ids.photoFirst }).expect(200);
+      expect(keyOf((await getCapsule()).coverUrl)).toBe(keys.photoFirst);
+
+      await harness.ownerPool.query(
+        `UPDATE memories SET deleted_at = now() WHERE id = (SELECT memory_id FROM media_assets WHERE id = $1)`,
+        [ids.photoFirst],
+      );
+      // The early memory is gone, so the 2020 video is now the first picture.
+      expect(keyOf((await getCapsule()).coverUrl)).toBe(keys['video.poster']);
+    });
+
+    it('is on the recipient’s Received list once delivered', async () => {
+      const { rows } = await harness.ownerPool.query<{ id: string }>(
+        `SELECT id FROM users WHERE email = $1`,
+        [STRANGER],
+      );
+      await harness.ownerPool.query(
+        `UPDATE capsules SET state = 'delivered', delivered_at = now() WHERE id = $1`,
+        [coverCapsuleId],
+      );
+      await harness.ownerPool.query(
+        `UPDATE capsule_recipients SET user_id = $2, delivered_at = now() WHERE capsule_id = $1`,
+        [coverCapsuleId, rows[0].id],
+      );
+
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/me/received-capsules')
+        .query({ limit: 100 })
+        .set('Authorization', `Bearer ${strangerToken}`)
+        .expect(200);
+      const item = res.body.items.find((i: { id: string }) => i.id === coverCapsuleId);
+      expect(keyOf(item.coverUrl)).toBe(keys['video.poster']);
+      expect(keyOf(item.coverThumbUrl)).toBe(keys['video.thumb']);
+    });
+  });
+
   // ── registering a phone for push (BE-31) ────────────────────────────────
 
   describe('devices', () => {

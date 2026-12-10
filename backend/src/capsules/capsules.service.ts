@@ -15,6 +15,7 @@ import { sqlstate, translatingPgErrors } from '../common/pg-errors.js';
 import { ActorContext } from '../db/actor-context.js';
 import { DbService } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { loadCovers, signCover } from './capsule-cover.js';
 import type {
   AddRecipientDto,
   AttachMemoriesDto,
@@ -166,11 +167,12 @@ export class CapsulesService {
   }
 
   async list(vaultId: string, limit: number, state?: string) {
-    const rows = await this.db.tx((tx) =>
-      tx.execute(sql`
+    const { rows, covers } = await this.db.tx(async (tx) => {
+      const result = await tx.execute(sql`
         SELECT c.id, c.title, c.state, c.unlock_kind, c.unlock_at,
                c.unlock_timezone, c.sealed_at, c.editable_until,
                c.delivered_at, c.first_opened_at, c.cancelled_at, c.created_at,
+               c.cover_media_id,
                (SELECT count(*) FROM capsule_recipients r WHERE r.capsule_id = c.id)
                  AS recipient_count,
                (SELECT count(*) FROM capsule_memories m WHERE m.capsule_id = c.id)
@@ -181,10 +183,21 @@ export class CapsulesService {
            ${state ? sql`AND c.state = ${state}` : sql``}
          ORDER BY COALESCE(c.unlock_at, c.created_at) DESC
          LIMIT ${limit}
-      `),
-    );
+      `);
+      return {
+        rows: result.rows,
+        covers: await loadCovers(tx, result.rows.map((r) => String(r.id))),
+      };
+    });
 
-    return { capsules: rows.rows.map((r) => this.present(r)) };
+    return {
+      capsules: await Promise.all(
+        rows.map(async (r) => ({
+          ...this.present(r),
+          ...(await signCover(this.storage, covers.get(String(r.id)), this.logger)),
+        })),
+      ),
+    };
   }
 
   /**
@@ -201,13 +214,15 @@ export class CapsulesService {
                c.unlock_at, c.unlock_timezone, c.milestone_member_id,
                c.milestone_spec, c.sealed_at, c.editable_until,
                c.delivered_at, c.first_opened_at, c.cancelled_at, c.created_at,
-               c.vault_id, c.owner_id,
+               c.vault_id, c.owner_id, c.cover_media_id,
                ${this.replyCountSql}
           FROM capsules c WHERE c.id = ${capsuleId}
       `);
 
       const c = capsule.rows[0];
       if (!c) return null;
+
+      const covers = await loadCovers(tx, [capsuleId]);
 
       const recipients = await tx.execute(sql`
         SELECT id, name, email, phone, preferred_channel, member_id,
@@ -225,13 +240,19 @@ export class CapsulesService {
          ORDER BY m.occurred_at
       `);
 
-      return { c, recipients: recipients.rows, memories: memories.rows };
+      return {
+        c,
+        recipients: recipients.rows,
+        memories: memories.rows,
+        cover: covers.get(capsuleId),
+      };
     });
 
     if (!result) throw new NotFoundException();
 
     return {
       ...this.present(result.c),
+      ...(await signCover(this.storage, result.cover, this.logger)),
       note: result.c.sender_note,
       milestoneMemberId: result.c.milestone_member_id,
       milestoneSpec: result.c.milestone_spec,
@@ -392,6 +413,35 @@ export class CapsulesService {
         const c = before.rows[0];
         if (!c) throw new NotFoundException();
 
+        // A cover must be a picture from a memory in THIS capsule (BE-32).
+        // Through RLS, so media the caller cannot see is "not in it" too.
+        const setsCover = body.coverMediaId !== undefined;
+        if (body.coverMediaId) {
+          const ok = await tx.execute<{ ok: boolean }>(sql`
+            SELECT EXISTS (
+              SELECT 1
+                FROM media_assets a
+                JOIN capsule_memories cm ON cm.memory_id = a.memory_id
+                JOIN memories m ON m.id = a.memory_id AND m.deleted_at IS NULL
+               WHERE a.id = ${body.coverMediaId}
+                 AND cm.capsule_id = ${capsuleId}
+                 AND a.deleted_at IS NULL
+                 AND a.kind IN ('image', 'video')
+            ) AS ok
+          `);
+          if (!ok.rows[0]?.ok) {
+            throw new BadRequestException({
+              message: 'Validation failed',
+              errors: [
+                {
+                  field: 'coverMediaId',
+                  message: 'must be a photo or video from a memory in this capsule',
+                },
+              ],
+            });
+          }
+        }
+
         const reschedule = c.changes_date && c.state !== 'draft';
 
         if (reschedule) {
@@ -434,6 +484,7 @@ export class CapsulesService {
           state: string;
           unlock_at: Date | null;
           editable_until: Date | null;
+          cover_media_id: string | null;
         }>(sql`
           UPDATE capsules SET
             title           = COALESCE(${body.title ?? null}, title),
@@ -445,9 +496,13 @@ export class CapsulesService {
                 THEN LEAST(editable_until, ${body.unlockAt ?? null}::timestamptz)
               ELSE editable_until
             END,
+            -- Not guarded by capsule_freeze(): may change after sealing.
+            cover_media_id  = CASE WHEN ${setsCover}::boolean
+                                   THEN ${body.coverMediaId ?? null}::uuid
+                                   ELSE cover_media_id END,
             updated_at      = now()
           WHERE id = ${capsuleId}
-          RETURNING id, state, unlock_at, editable_until
+          RETURNING id, state, unlock_at, editable_until, cover_media_id
         `);
 
         const row = updated.rows[0];
@@ -482,11 +537,15 @@ export class CapsulesService {
           this.logger.log(`Capsule ${capsuleId} rescheduled by ${actor} (${outcome})`);
         }
 
+        const covers = await loadCovers(tx, [capsuleId]);
+
         return {
           id: row.id,
           state: row.state,
           unlockAt: row.unlock_at,
           editableUntil: row.editable_until,
+          coverMediaId: row.cover_media_id,
+          ...(await signCover(this.storage, covers.get(capsuleId), this.logger)),
         };
       }),
     );
@@ -1072,6 +1131,9 @@ export class CapsulesService {
       firstOpenedAt: r.first_opened_at,
       cancelledAt: r.cancelled_at,
       createdAt: r.created_at,
+      // The cover the sender CHOSE, null when the first memory's is used.
+      // `coverUrl` / `coverThumbUrl` are what to show either way (BE-32).
+      ...(r.cover_media_id !== undefined ? { coverMediaId: r.cover_media_id } : {}),
       ...(r.recipient_count !== undefined
         ? { recipientCount: Number(r.recipient_count) }
         : {}),

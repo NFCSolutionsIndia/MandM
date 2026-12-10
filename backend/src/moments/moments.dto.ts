@@ -39,6 +39,12 @@ export interface UpcomingMoment {
    * years marked. Null for capsules and for events that do not repeat yearly.
    */
   turns: number | null;
+  /**
+   * Capsules only (BE-32): the chosen cover, else the first memory's. Signed,
+   * short-lived. Null for other types and for a capsule with no picture.
+   */
+  coverUrl: string | null;
+  coverThumbUrl: string | null;
   person: {
     id: string;
     name: string;

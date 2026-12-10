@@ -149,6 +149,19 @@ export const capsules = pgTable(
     firstOpenedAt: utcTimestamp('first_opened_at'),
     cancelledAt: utcTimestamp('cancelled_at'),
 
+    /**
+     * The photo Home and Calendar show for this capsule (BE-32). NULL means
+     * "the first memory's cover" — see `app_capsule_cover()` (0033).
+     *
+     * Presentation, not the message: `capsule_freeze()` lists the columns it
+     * guards and this is not one of them, so it may change after sealing.
+     * The API only accepts media from a memory in this capsule, and a cover
+     * that has since left the capsule is ignored on read.
+     */
+    coverMediaId: uuidRef('cover_media_id').references(() => mediaAssets.id, {
+      onDelete: 'set null',
+    }),
+
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -16,6 +16,7 @@ import type {
   OpenUploadCompleteDto,
   OpenUploadDto,
 } from './capsules.dto.js';
+import { signCover } from './capsule-cover.js';
 import { CapsulesService } from './capsules.service.js';
 import { OpenUploadsService } from './open-uploads.service.js';
 
@@ -78,6 +79,10 @@ export class ReceivedCapsulesService {
         sender_avatar_key: string | null;
         delivered_at: Date | string | null;
         opened_at: Date | string | null;
+        cover_kind: string | null;
+        cover_key: string | null;
+        cover_thumb_key: string | null;
+        cover_poster_key: string | null;
       }>(sql`
         SELECT * FROM app_received_capsules(
           ${before?.[0] ?? null}::timestamptz, ${before?.[1] ?? null}::uuid,
@@ -99,8 +104,17 @@ export class ReceivedCapsulesService {
         },
         deliveredAt: iso(r.delivered_at),
         openedAt: iso(r.opened_at),
-        // Backend-32 (capsule cover photo) is not built yet.
-        coverUrl: null,
+        // The cover the sender chose, else the first memory's (BE-32).
+        ...(await signCover(
+          this.storage,
+          {
+            kind: r.cover_kind,
+            storage_key: r.cover_key,
+            thumb_key: r.cover_thumb_key,
+            poster_key: r.cover_poster_key,
+          },
+          this.logger,
+        )),
       })),
     );
 

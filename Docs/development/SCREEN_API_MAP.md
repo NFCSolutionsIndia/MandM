@@ -147,6 +147,9 @@ Every change adds fields or optional parameters. None removes or renames anythin
 | `POST /members`, `PATCH /members/:id` | accept `nickname` (≤ 64), `location` (≤ 120); `null` clears | Optional fields |
 | `GET /members`, `GET /members/:id`, create/update responses | `+ nickname`, `+ displayName`, `+ location`, `+ memoryCount` | Additive. `GET /members?q=` now also matches the nickname |
 | `GET /moments/upcoming` | `+ ?types=`, `+ counts.next7Days`, `+ turns`, `+ person.nickname / displayName / location` | Additive. **Titles now use the nickname when one is set** ("Mom's birthday" rather than "Linda Carter's birthday"). People without a nickname get exactly the old title. One existing test compared the whole body with `toEqual` and was updated for `counts` |
+| `GET /moments/upcoming`, `GET /calendar` (Backend-32) | `+ coverUrl`, `+ coverThumbUrl` on every item | Additive. Set for capsules only, `null` for other types and for a capsule with no picture. The chosen cover, else the earliest memory's cover or first photo/video (a video shows its poster frame). Signed, short-lived URLs |
+| `GET /vaults/:id/capsules`, `GET /capsules/:id`, `PATCH /capsules/:id` (Backend-32) | `+ coverMediaId` (what the sender chose, `null` = automatic), `+ coverUrl`, `+ coverThumbUrl`. `PATCH` accepts `coverMediaId`; `null` clears it | Additive. `coverMediaId` must be a photo or video from a memory in the capsule, else 400. Allowed after sealing |
+| `GET /me/received-capsules` (Backend-32) | `coverUrl` filled in, `+ coverThumbUrl` | `coverUrl` was always `null` until now |
 
 ---
 

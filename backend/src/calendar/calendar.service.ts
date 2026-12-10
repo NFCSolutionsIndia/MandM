@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 
+import { loadCovers, NO_COVER, signCover, type CoverKeys } from '../capsules/capsule-cover.js';
 import { NO_JIT } from '../common/no-jit.js';
 import { DbService } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -229,11 +230,17 @@ export class CalendarService {
   }
 
   async occurrences(opts: OccurrenceOptions, at: Date = new Date()): Promise<CalendarItem[]> {
-    const result = await this.db.tx(async (tx) => {
+    const { result, covers } = await this.db.tx(async (tx) => {
       await tx.execute(NO_JIT);
-      return tx.execute<Row>(occurrencesSql(opts, at));
+      const result = await tx.execute<Row>(occurrencesSql(opts, at));
+      // Only for the capsules in this range, in one query (BE-32).
+      const covers = await loadCovers(
+        tx,
+        result.rows.filter((r) => r.source === 'capsule').map((r) => r.id),
+      );
+      return { result, covers };
     });
-    return Promise.all(result.rows.map((r) => this.shape(r)));
+    return Promise.all(result.rows.map((r) => this.shape(r, covers)));
   }
 
   async range(
@@ -282,7 +289,7 @@ export class CalendarService {
     };
   }
 
-  private async shape(r: Row): Promise<CalendarItem> {
+  private async shape(r: Row, covers: Map<string, CoverKeys>): Promise<CalendarItem> {
     return {
       type: r.type,
       source: r.source,
@@ -293,6 +300,9 @@ export class CalendarService {
       turns: r.turns === null ? null : Number(r.turns),
       recurrence: r.recurrence,
       capsuleState: r.capsule_state,
+      ...(r.source === 'capsule'
+        ? await signCover(this.storage, covers.get(r.id), this.log)
+        : NO_COVER),
       person: r.person_id
         ? {
             id: r.person_id,

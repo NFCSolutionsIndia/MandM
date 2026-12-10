@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 
+import { loadCovers, NO_COVER, signCover, type CoverKeys } from '../capsules/capsule-cover.js';
 import { NO_JIT } from '../common/no-jit.js';
 import { DbService } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -172,12 +173,18 @@ export class MomentsService {
     at: Date = new Date(),
     types?: readonly MomentType[],
   ): Promise<UpcomingResponse> {
-    const result = await this.db.tx(async (tx) => {
+    const { result, covers } = await this.db.tx(async (tx) => {
       await tx.execute(NO_JIT);
-      return tx.execute<Row>(upcomingSql(limit, at, types));
+      const result = await tx.execute<Row>(upcomingSql(limit, at, types));
+      // Only for the capsules on this page, in one query (BE-32).
+      const covers = await loadCovers(
+        tx,
+        result.rows.filter((r) => r.type === 'capsule').map((r) => r.id),
+      );
+      return { result, covers };
     });
 
-    const items = await Promise.all(result.rows.map((r) => this.shape(r)));
+    const items = await Promise.all(result.rows.map((r) => this.shape(r, covers)));
     return {
       items,
       // The window count rides on every row; with no rows there is nothing ahead.
@@ -185,7 +192,7 @@ export class MomentsService {
     };
   }
 
-  private async shape(r: Row): Promise<UpcomingMoment> {
+  private async shape(r: Row, covers: Map<string, CoverKeys>): Promise<UpcomingMoment> {
     return {
       type: r.type,
       id: r.id,
@@ -194,6 +201,9 @@ export class MomentsService {
       date: r.date,
       daysLeft: Number(r.days_left),
       turns: r.turns === null ? null : Number(r.turns),
+      ...(r.type === 'capsule'
+        ? await signCover(this.storage, covers.get(r.id), this.log)
+        : NO_COVER),
       person: r.person_id
         ? {
             id: r.person_id,

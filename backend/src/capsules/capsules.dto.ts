@@ -65,6 +65,13 @@ export const updateCapsuleSchema = z.object({
   note: z.string().trim().max(50_000).nullish(),
   unlockAt: z.coerce.date().optional(),
   unlockTimezone: z.string().trim().max(64).nullish(),
+
+  /**
+   * The cover Home and Calendar show (BE-32): a photo or video from a memory
+   * in this capsule. `null` clears it, back to the first memory's cover.
+   * Allowed after sealing; it is not part of the message.
+   */
+  coverMediaId: z.string().uuid().nullable().optional(),
 });
 
 export const addRecipientSchema = z
