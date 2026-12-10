@@ -218,8 +218,10 @@ export class MembersService {
         const current = await tx.execute<{
           birthday: string | null;
           birthday_precision: string | null;
+          avatar_media_id: string | null;
         }>(sql`
-          SELECT to_char(birthday, 'YYYY-MM-DD') AS birthday, birthday_precision
+          SELECT to_char(birthday, 'YYYY-MM-DD') AS birthday, birthday_precision,
+                 avatar_media_id
             FROM members WHERE id = ${id} FOR UPDATE`);
         const cur = current.rows[0];
         if (!cur) throw new NotFoundException();
@@ -262,6 +264,11 @@ export class MembersService {
         if (body.deceasedAt !== undefined) sets.push(sql`deceased_at = ${body.deceasedAt}`);
 
         await tx.execute(sql`UPDATE members SET ${sql.join(sets, sql`, `)} WHERE id = ${id}`);
+
+        // Replacing or clearing a photo retires an uploaded avatar (BE-33).
+        if (body.avatarMediaId !== undefined && body.avatarMediaId !== cur.avatar_media_id) {
+          await this.retireAvatar(tx, cur.avatar_media_id);
+        }
       }),
     );
     return this.get(id);
@@ -275,7 +282,7 @@ export class MembersService {
   async remove(id: string): Promise<void> {
     await this.translating(() =>
       this.db.tx(async (tx) => {
-        await this.find(tx, id);
+        const member = await this.find(tx, id);
 
         const blocking = await tx.execute<{ id: string }>(sql`
           SELECT c.id FROM capsules c WHERE c.milestone_member_id = ${id}
@@ -288,6 +295,7 @@ export class MembersService {
         }
 
         await tx.execute(sql`DELETE FROM members WHERE id = ${id}`);
+        await this.retireAvatar(tx, member.avatar_media_id);
       }),
     );
   }
@@ -324,11 +332,38 @@ export class MembersService {
     });
   }
 
-  /** A photo the user can actually see. RLS answers that; an absent row is not theirs. */
+  /**
+   * A photo the user can use as a person's avatar: a photo from one of their
+   * memories, or an avatar they uploaded themselves (BE-33, `purpose:
+   * avatar`). RLS decides what they can see at all (an avatar is visible to
+   * its uploader only); this adds "a still image, not a reply attachment".
+   */
   private async assertMedia(tx: Tx, mediaId: string) {
     const found = await tx.execute(sql`
-      SELECT 1 FROM media_assets WHERE id = ${mediaId} AND deleted_at IS NULL`);
+      SELECT 1 FROM media_assets
+       WHERE id = ${mediaId} AND deleted_at IS NULL
+         AND kind = 'image'
+         AND (purpose = 'memory'
+              OR (purpose = 'avatar' AND owner_id = app_current_user()))`);
     if (found.rows.length === 0) throw this.invalid('avatarMediaId', 'is not a photo you can use');
+  }
+
+  /**
+   * An avatar upload that no longer shows anybody is soft-deleted (BE-33):
+   * replaced, cleared, or its person removed. Only `purpose: avatar` files;
+   * a photo picked from a memory stays in the memory. Kept if another person
+   * or the user still shows it.
+   */
+  private async retireAvatar(tx: Tx, mediaId: string | null) {
+    if (!mediaId) return;
+    await tx.execute(sql`
+      UPDATE media_assets a SET deleted_at = now()
+       WHERE a.id = ${mediaId}
+         AND a.purpose = 'avatar'
+         AND a.owner_id = app_current_user()
+         AND a.deleted_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM members m WHERE m.avatar_media_id = a.id)
+         AND NOT EXISTS (SELECT 1 FROM users u WHERE u.avatar_media_id = a.id)`);
   }
 
   private invalid(field: string, message: string) {

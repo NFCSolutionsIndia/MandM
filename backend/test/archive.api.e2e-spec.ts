@@ -38,6 +38,10 @@ class FakeStorage {
     return `vault/${p.vaultId}/memory/${p.memoryId}/asset/${p.assetId}/${p.variant ?? 'original'}`;
   }
 
+  avatarKey(p: { vaultId: string; userId: string; assetId: string; variant?: string }) {
+    return `vault/${p.vaultId}/avatar/${p.userId}/asset/${p.assetId}/${p.variant ?? 'original'}`;
+  }
+
   assetIdFromKey(key: string) {
     const parts = key.split('/');
     return parts[4] === 'asset' && parts[5] ? parts[5] : null;
@@ -395,5 +399,226 @@ describe('archive API', () => {
       .expect(401);
 
     await request(app.getHttpServer()).post('/api/v1/uploads').send({}).expect(401);
+  });
+
+  // ── a person's photo, with no memory (BE-33) ──────────────────────────────
+
+  describe('avatar uploads', () => {
+    let memberId: string;
+    let coMemberToken: string;
+
+    const http = () => request(app.getHttpServer());
+    const startAvatar = (body: Record<string, unknown>, as = token) =>
+      http()
+        .post('/api/v1/uploads')
+        .set('Authorization', `Bearer ${as}`)
+        .send({
+          purpose: 'avatar',
+          filename: 'face.jpg',
+          contentType: 'image/jpeg',
+          bytes: 200_000,
+          kind: 'image',
+          ...body,
+        });
+
+    /** Start, "PUT" the bytes, complete: the two-call flow plus the upload itself. */
+    async function uploadAvatar(clientId: string): Promise<{ assetId: string; key: string }> {
+      const start = await startAvatar({ clientId }).expect(201);
+      storage.put(start.body.storageKey, 200_000, 'image/jpeg');
+      const done = await http()
+        .post(`/api/v1/uploads/${start.body.uploadId}/complete`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ kind: 'image', contentType: 'image/jpeg' })
+        .expect(200);
+      return { assetId: done.body.assetId, key: start.body.storageKey };
+    }
+
+    const patchMember = (avatarMediaId: string | null, as = token) =>
+      http()
+        .patch(`/api/v1/members/${memberId}`)
+        .set('Authorization', `Bearer ${as}`)
+        .send({ avatarMediaId });
+
+    const memoryCount = async () =>
+      Number(
+        (
+          await harness.ownerPool.query<{ n: string }>(
+            `SELECT count(*) AS n FROM memories WHERE vault_id = $1`,
+            [vaultId],
+          )
+        ).rows[0].n,
+      );
+
+    beforeAll(async () => {
+      // The quota test above leaves the owner nearly full.
+      await harness.ownerPool.query(`UPDATE users SET storage_used_bytes = 0`);
+
+      const member = await http()
+        .post('/api/v1/members')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'Aaji' })
+        .expect(201);
+      memberId = member.body.id;
+
+      // Somebody else in the same shared vault.
+      coMemberToken = await signIn('cousin@example.com');
+      await harness.ownerPool.query(
+        `INSERT INTO vault_members (vault_id, user_id, role)
+         SELECT $1, id, 'contributor' FROM users WHERE email = 'cousin@example.com'`,
+        [vaultId],
+      );
+    });
+
+    it('sets a person’s photo in two calls, creating no memory', async () => {
+      const memoriesBefore = await memoryCount();
+      const timelineBefore = await http()
+        .get(`/api/v1/vaults/${vaultId}/memories`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const { assetId: avatar, key } = await uploadAvatar('a0000000-0000-4000-8000-000000000001');
+      expect(key).toContain('/avatar/');
+
+      const res = await patchMember(avatar).expect(200);
+      expect(res.body.avatarMediaId).toBe(avatar);
+      expect(res.body.avatarUrl).toBe(`https://fake.r2/${key}?download=1`);
+
+      const got = await http()
+        .get(`/api/v1/members/${memberId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(got.body.avatarUrl).toBe(`https://fake.r2/${key}?download=1`);
+
+      // No memory, and the timeline and its media counts are as they were.
+      expect(await memoryCount()).toBe(memoriesBefore);
+      const timelineAfter = await http()
+        .get(`/api/v1/vaults/${vaultId}/memories`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(timelineAfter.body).toEqual(timelineBefore.body);
+
+      const { rows } = await harness.ownerPool.query<{ purpose: string; memory_id: string | null }>(
+        `SELECT purpose, memory_id FROM media_assets WHERE id = $1`,
+        [avatar],
+      );
+      expect(rows[0]).toEqual({ purpose: 'avatar', memory_id: null });
+    });
+
+    it('charges the quota like any other upload', async () => {
+      const { rows } = await harness.ownerPool.query<{ used: string }>(
+        `SELECT storage_used_bytes AS used FROM users WHERE email = 'owner@example.com'`,
+      );
+      expect(Number(rows[0].used)).toBeGreaterThanOrEqual(200_000);
+    });
+
+    it('refuses what an avatar cannot be', async () => {
+      const id = 'a0000000-0000-4000-8000-0000000000e1';
+      await startAvatar({ clientId: id, kind: 'video', contentType: 'video/mp4' }).expect(400);
+      await startAvatar({ clientId: id, contentType: 'application/pdf' }).expect(400);
+      await startAvatar({ clientId: id, bytes: 11 * 1024 * 1024 }).expect(400);
+      await startAvatar({ clientId: id, memoryId }).expect(400);
+      // A memory upload still needs its memory.
+      await http()
+        .post('/api/v1/uploads')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ filename: 'x.jpg', contentType: 'image/jpeg', bytes: 10, kind: 'image', clientId: id })
+        .expect(400);
+    });
+
+    it('refuses on completion a file the store says is not an image', async () => {
+      const start = await startAvatar({ clientId: 'a0000000-0000-4000-8000-0000000000e2' }).expect(201);
+      storage.put(start.body.storageKey, 1000, 'application/pdf');
+      await http()
+        .post(`/api/v1/uploads/${start.body.uploadId}/complete`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ kind: 'image', contentType: 'image/jpeg' })
+        .expect(400);
+    });
+
+    it('needs a vault to store it in', async () => {
+      // The stranger has never created one.
+      await startAvatar({ clientId: 'a0000000-0000-4000-8000-0000000000e3' }, strangerToken).expect(409);
+      // And may not name somebody else's.
+      await startAvatar(
+        { clientId: 'a0000000-0000-4000-8000-0000000000e4', vaultId },
+        strangerToken,
+      ).expect(404);
+    });
+
+    it('is visible to its uploader only, even inside a shared vault', async () => {
+      const { rows } = await harness.ownerPool.query<{ id: string }>(
+        `SELECT avatar_media_id AS id FROM members WHERE id = $1`,
+        [memberId],
+      );
+      const avatar = rows[0].id;
+
+      await http()
+        .get(`/api/v1/media/${avatar}/url`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      await http()
+        .get(`/api/v1/media/${avatar}/url`)
+        .set('Authorization', `Bearer ${coMemberToken}`)
+        .expect(404);
+
+      // Nor can the cousin put it on a person of their own.
+      await http()
+        .post('/api/v1/members')
+        .set('Authorization', `Bearer ${coMemberToken}`)
+        .send({ name: 'Borrowed', avatarMediaId: avatar })
+        .expect(422);
+    });
+
+    it('replacing the photo retires the old upload; clearing retires the new one', async () => {
+      const { rows } = await harness.ownerPool.query<{ id: string }>(
+        `SELECT avatar_media_id AS id FROM members WHERE id = $1`,
+        [memberId],
+      );
+      const first = rows[0].id;
+      const { assetId: second } = await uploadAvatar('a0000000-0000-4000-8000-000000000002');
+
+      await patchMember(second).expect(200);
+      const deleted = async (id: string) =>
+        (
+          await harness.ownerPool.query<{ gone: boolean }>(
+            `SELECT deleted_at IS NOT NULL AS gone FROM media_assets WHERE id = $1`,
+            [id],
+          )
+        ).rows[0].gone;
+      expect(await deleted(first)).toBe(true);
+      expect(await deleted(second)).toBe(false);
+
+      const cleared = await patchMember(null).expect(200);
+      expect(cleared.body.avatarUrl).toBeNull();
+      expect(await deleted(second)).toBe(true);
+
+      // A retired avatar cannot be set again.
+      await patchMember(second).expect(422);
+    });
+
+    it('a photo from a memory may still be used, and is never retired', async () => {
+      // `assetId` is the memory photo uploaded earlier in this file.
+      await patchMember(assetId).expect(200);
+      await patchMember(null).expect(200);
+      const { rows } = await harness.ownerPool.query<{ gone: boolean }>(
+        `SELECT deleted_at IS NOT NULL AS gone FROM media_assets WHERE id = $1`,
+        [assetId],
+      );
+      expect(rows[0].gone).toBe(false);
+    });
+
+    it('removing the person retires their uploaded photo', async () => {
+      const { assetId: photo } = await uploadAvatar('a0000000-0000-4000-8000-000000000003');
+      await patchMember(photo).expect(200);
+      await http()
+        .delete(`/api/v1/members/${memberId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
+      const { rows } = await harness.ownerPool.query<{ gone: boolean }>(
+        `SELECT deleted_at IS NOT NULL AS gone FROM media_assets WHERE id = $1`,
+        [photo],
+      );
+      expect(rows[0].gone).toBe(true);
+    });
   });
 });

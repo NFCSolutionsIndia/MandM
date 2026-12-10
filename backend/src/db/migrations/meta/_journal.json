@@ -239,6 +239,13 @@
       "when": 1796908381724,
       "tag": "0033_capsule_cover",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796910705405,
+      "tag": "0034_avatar_uploads",
+      "breakpoints": true
     }
   ]
 }

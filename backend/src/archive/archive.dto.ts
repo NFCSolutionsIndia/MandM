@@ -40,8 +40,38 @@ export const listMemoriesSchema = z.object({
   before: z.coerce.date().optional(),
 });
 
-export const startUploadSchema = z.object({
-  memoryId: z.string().uuid(),
+/**
+ * A person's photo (BE-33): one still image, small. There is no server-side
+ * resizing yet, so the app should send a downscaled picture; the cap stops a
+ * 40 MB camera original being signed into every Home screen.
+ */
+export const AVATAR_UPLOAD = {
+  mimes: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'],
+  maxBytes: 10 * 1024 * 1024,
+} as const;
+
+export function avatarMimeAllowed(contentType: string): boolean {
+  const base = contentType.split(';')[0].trim().toLowerCase();
+  return (AVATAR_UPLOAD.mimes as readonly string[]).includes(base);
+}
+
+const startUploadFields = z.object({
+  /**
+   * `memory` (the default, as before BE-33): a file in `memoryId`.
+   * `avatar`: a person's photo, in no memory. Image only, at most 10 MB.
+   */
+  purpose: z.enum(['memory', 'avatar']).default('memory'),
+
+  /** Required for `memory`; must be absent for `avatar`. */
+  memoryId: z.string().uuid().optional(),
+
+  /**
+   * `avatar` only: which vault stores the file. Optional: by default the
+   * caller's own vault (personal first, then oldest). It decides storage
+   * placement only; the avatar is readable by its uploader alone.
+   */
+  vaultId: z.string().uuid().optional(),
+
   filename: z.string().trim().min(1).max(255),
   contentType: z.string().trim().min(1).max(128),
 
@@ -59,6 +89,36 @@ export const startUploadSchema = z.object({
 
   /** The device's own id for this upload, so a retry resumes rather than restarts. */
   clientId: z.string().uuid(),
+});
+
+export const startUploadSchema = startUploadFields.superRefine((v, ctx) => {
+  if (v.purpose === 'memory') {
+    if (!v.memoryId) {
+      ctx.addIssue({ code: 'custom', path: ['memoryId'], message: 'is required for a memory upload' });
+    }
+    if (v.vaultId) {
+      ctx.addIssue({ code: 'custom', path: ['vaultId'], message: 'is for avatar uploads only' });
+    }
+    return;
+  }
+
+  // purpose: avatar
+  if (v.memoryId) {
+    ctx.addIssue({ code: 'custom', path: ['memoryId'], message: 'an avatar belongs to no memory' });
+  }
+  if (v.kind !== 'image') {
+    ctx.addIssue({ code: 'custom', path: ['kind'], message: 'an avatar must be an image' });
+  }
+  if (!avatarMimeAllowed(v.contentType)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['contentType'],
+      message: 'an avatar must be JPEG, PNG, WebP or HEIC',
+    });
+  }
+  if (v.bytes > AVATAR_UPLOAD.maxBytes) {
+    ctx.addIssue({ code: 'custom', path: ['bytes'], message: 'an avatar may not exceed 10 MB' });
+  }
 });
 
 export type CreateMemoryDto = z.infer<typeof createMemorySchema>;

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -9,9 +10,9 @@ import { sql } from 'drizzle-orm';
 
 import { translatingPgErrors } from '../common/pg-errors.js';
 import { ActorContext } from '../db/actor-context.js';
-import { DbService } from '../db/db.service.js';
+import { DbService, type Tx } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import type { CreateMemoryDto, StartUploadDto } from './archive.dto.js';
+import { avatarMimeAllowed, type CreateMemoryDto, type StartUploadDto } from './archive.dto.js';
 
 /**
  * Memories and their media.
@@ -145,10 +146,11 @@ export class ArchiveService {
       const existing = await tx.execute<{
         id: string;
         intended_memory_id: string | null;
+        intended_avatar_vault_id: string | null;
         storage_upload_id: string | null;
         status: string;
       }>(sql`
-        SELECT id, intended_memory_id, storage_upload_id, status
+        SELECT id, intended_memory_id, intended_avatar_vault_id, storage_upload_id, status
           FROM upload_sessions
          WHERE user_id = ${actor} AND client_id = ${body.clientId}
       `);
@@ -170,27 +172,48 @@ export class ArchiveService {
         );
       }
 
-      // The memory must exist and be writable. The policy decides; an empty
-      // result means it is not theirs.
-      const memory = await tx.execute<{ id: string; vault_id: string }>(sql`
-        SELECT id, vault_id FROM memories
-         WHERE id = ${body.memoryId} AND deleted_at IS NULL
-      `);
+      // A client id names ONE upload. Reusing it for the other purpose would
+      // resume a session that writes somewhere else.
+      const prior = existing.rows[0];
+      if (prior && (prior.intended_avatar_vault_id !== null) !== (body.purpose === 'avatar')) {
+        throw new ConflictException('That clientId is already used by a different upload.');
+      }
 
-      const m = memory.rows[0];
-      if (!m) throw new NotFoundException('No such memory');
+      /**
+       * Where the file goes. A memory upload: the memory's vault (the policy
+       * decides whether the memory exists and is writable; an empty result
+       * means it is not theirs). An avatar (BE-33): a vault the caller may
+       * write to, which only decides storage placement.
+       */
+      let vaultId: string;
+      let memoryId: string | null = null;
 
-      const sessionId = existing.rows[0]?.id;
+      if (body.purpose === 'avatar') {
+        vaultId = await this.avatarVault(tx, body.vaultId);
+      } else {
+        const memory = await tx.execute<{ id: string; vault_id: string }>(sql`
+          SELECT id, vault_id FROM memories
+           WHERE id = ${body.memoryId!} AND deleted_at IS NULL
+        `);
+
+        const m = memory.rows[0];
+        if (!m) throw new NotFoundException('No such memory');
+        vaultId = m.vault_id;
+        memoryId = m.id;
+      }
+
+      const sessionId = prior?.id;
 
       const session = sessionId
-        ? existing.rows[0]
+        ? prior
         : (
             await tx.execute<{ id: string }>(sql`
               INSERT INTO upload_sessions
-                (id, user_id, client_id, intended_memory_id, filename,
-                 bytes_total, status, expires_at)
+                (id, user_id, client_id, intended_memory_id, intended_avatar_vault_id,
+                 filename, bytes_total, status, expires_at)
               VALUES (uuid_generate_v7(), ${actor}, ${body.clientId},
-                      ${body.memoryId}, ${body.filename}, ${body.bytes},
+                      ${memoryId}, ${body.purpose === 'avatar' ? vaultId : null},
+                      ${body.filename}, ${body.bytes},
                       'pending', now() + interval '24 hours')
               RETURNING id
             `)
@@ -220,12 +243,9 @@ export class ArchiveService {
 
       const key =
         priorKey ??
-        this.storage.key({
-          vaultId: m.vault_id,
-          memoryId: m.id,
-          assetId,
-          variant: 'original',
-        });
+        (memoryId
+          ? this.storage.key({ vaultId, memoryId, assetId, variant: 'original' })
+          : this.storage.avatarKey({ vaultId, userId: actor!, assetId, variant: 'original' }));
 
       await tx.execute(sql`
         UPDATE upload_sessions
@@ -270,20 +290,24 @@ export class ArchiveService {
       tx.execute<{
         id: string;
         intended_memory_id: string | null;
+        intended_avatar_vault_id: string | null;
         storage_upload_id: string | null;
         bytes_total: string;
         status: string;
       }>(sql`
-        SELECT id, intended_memory_id, storage_upload_id, bytes_total, status
+        SELECT id, intended_memory_id, intended_avatar_vault_id, storage_upload_id,
+               bytes_total, status
           FROM upload_sessions
          WHERE id = ${uploadId} AND user_id = ${actor}
       `),
     );
 
     const s = session.rows[0];
-    if (!s || !s.storage_upload_id || !s.intended_memory_id) {
+    if (!s || !s.storage_upload_id || !(s.intended_memory_id || s.intended_avatar_vault_id)) {
       throw new NotFoundException('No such upload');
     }
+
+    const isAvatar = s.intended_avatar_vault_id !== null;
 
     if (s.status === 'completed') {
       // Idempotent: the client retried a confirmation it had already made.
@@ -326,27 +350,53 @@ export class ArchiveService {
       );
     }
 
+    const mime = object.contentType ?? contentType;
+
+    /**
+     * An avatar is checked again on the way in (BE-33): what the store holds,
+     * not what the client said at start. The size is already bounded by the
+     * signed ContentLength and the check above.
+     */
+    if (isAvatar && (kind !== 'image' || !avatarMimeAllowed(mime))) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: [{ field: 'contentType', message: 'an avatar must be JPEG, PNG, WebP or HEIC' }],
+      });
+    }
+
+    // The ETag is not a SHA-256 for a multipart upload, so this is a
+    // placeholder the integrity sweep will replace with a real digest.
+    // Recorded as unverified rather than as a lie.
+    const checksum = (object.etag ?? '').padEnd(64, '0').slice(0, 64);
+
     return translatingPgErrors(() =>
       this.db.tx(async (tx) => {
-      const asset = await tx.execute<{ id: string }>(sql`
-        INSERT INTO media_assets
-          (id, memory_id, vault_id, owner_id, kind, mime, bytes,
-           storage_key, checksum_sha256, transcode_status)
-        SELECT uuid_generate_v7(), m.id, m.vault_id, ${actor}, ${kind},
-               ${object.contentType ?? contentType}, ${object.bytes},
-               ${s.storage_upload_id},
-               -- The ETag is not a SHA-256 for a multipart upload, so this is
-               -- a placeholder the integrity sweep will replace with a real
-               -- digest. Recorded as unverified rather than as a lie.
-               ${(object.etag ?? '').padEnd(64, '0').slice(0, 64)},
-               'pending'
-          FROM memories m
-         WHERE m.id = ${s.intended_memory_id}
-        RETURNING id
-      `);
+      const asset = isAvatar
+        ? await tx.execute<{ id: string }>(sql`
+            -- An avatar: no memory, only its uploader. The asset id is the
+            -- one already in the key, so key and row agree.
+            INSERT INTO media_assets
+              (id, memory_id, purpose, vault_id, owner_id, kind, mime, bytes,
+               storage_key, checksum_sha256, transcode_status)
+            VALUES (${this.storage.assetIdFromKey(s.storage_upload_id!)}::uuid, NULL,
+                    'avatar', ${s.intended_avatar_vault_id}, ${actor}, ${kind}, ${mime},
+                    ${object.bytes}, ${s.storage_upload_id}, ${checksum}, 'pending')
+            RETURNING id
+          `)
+        : await tx.execute<{ id: string }>(sql`
+            INSERT INTO media_assets
+              (id, memory_id, vault_id, owner_id, kind, mime, bytes,
+               storage_key, checksum_sha256, transcode_status)
+            SELECT uuid_generate_v7(), m.id, m.vault_id, ${actor}, ${kind},
+                   ${mime}, ${object.bytes}, ${s.storage_upload_id}, ${checksum},
+                   'pending'
+              FROM memories m
+             WHERE m.id = ${s.intended_memory_id}
+            RETURNING id
+          `);
 
       const row = asset.rows[0];
-      if (!row) throw new NotFoundException('No such memory');
+      if (!row) throw new NotFoundException(isAvatar ? 'No such upload' : 'No such memory');
 
       await tx.execute(sql`
         UPDATE upload_sessions
@@ -369,6 +419,33 @@ export class ArchiveService {
       return { assetId: row.id, deduplicated: false };
       }),
     );
+  }
+
+  /**
+   * The vault an avatar file is stored in (BE-33). The caller's choice if
+   * they may write to it, else their own vault: personal first, then the
+   * oldest. It decides placement only; who may READ the file is its uploader
+   * (`media_read`, 0034), whichever vault holds it.
+   */
+  private async avatarVault(tx: Tx, requested?: string): Promise<string> {
+    const writable = sql`app_vault_role(v.id) IN ('contributor', 'admin', 'owner')`;
+
+    const found = await tx.execute<{ id: string }>(
+      requested
+        ? sql`SELECT v.id FROM vaults v WHERE v.id = ${requested} AND ${writable}`
+        : sql`
+            SELECT v.id FROM vaults v
+             WHERE ${writable} AND v.archived_at IS NULL
+             ORDER BY (v.owner_id = app_current_user()) DESC,
+                      (v.type = 'personal') DESC,
+                      v.created_at, v.id
+             LIMIT 1`,
+    );
+
+    const id = found.rows[0]?.id;
+    if (id) return id;
+    if (requested) throw new NotFoundException('No such vault, or you may not write to it');
+    throw new ConflictException('You need a vault before you can upload a photo.');
   }
 
   /** A short-lived URL for one asset. */

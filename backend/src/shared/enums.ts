@@ -68,6 +68,17 @@ export const OCCURRED_PRECISION = ['exact', 'day', 'month', 'year'] as const;
 export const MEDIA_KIND = ['image', 'video', 'audio'] as const;
 
 /**
+ * What a media asset is FOR, which decides what it belongs to (BE-33):
+ *
+ *   memory  part of a memory (`memory_id`), the archive itself
+ *   reply   a recipient's reply attachment (`reply_recipient_id`, BE-26)
+ *   avatar  a person's photo, belonging to nothing but its uploader. Never in
+ *           the timeline, search or memory counts, which all reach media
+ *           through a memory.
+ */
+export const MEDIA_PURPOSE = ['memory', 'reply', 'avatar'] as const;
+
+/**
  * Where a media asset is in the derivative pipeline.
  *
  * `skipped` is not a failure: a 90 KB JPEG needs no transcode, and conflating

@@ -150,6 +150,8 @@ Every change adds fields or optional parameters. None removes or renames anythin
 | `GET /moments/upcoming`, `GET /calendar` (Backend-32) | `+ coverUrl`, `+ coverThumbUrl` on every item | Additive. Set for capsules only, `null` for other types and for a capsule with no picture. The chosen cover, else the earliest memory's cover or first photo/video (a video shows its poster frame). Signed, short-lived URLs |
 | `GET /vaults/:id/capsules`, `GET /capsules/:id`, `PATCH /capsules/:id` (Backend-32) | `+ coverMediaId` (what the sender chose, `null` = automatic), `+ coverUrl`, `+ coverThumbUrl`. `PATCH` accepts `coverMediaId`; `null` clears it | Additive. `coverMediaId` must be a photo or video from a memory in the capsule, else 400. Allowed after sealing |
 | `GET /me/received-capsules` (Backend-32) | `coverUrl` filled in, `+ coverThumbUrl` | `coverUrl` was always `null` until now |
+| `POST /uploads` (Backend-33) | `+ purpose` (`memory` default, or `avatar`), `+ vaultId` (avatar only, optional). `memoryId` is required only for `memory` | Additive: a request without `purpose` behaves exactly as before. An avatar is an image (JPEG, PNG, WebP, HEIC), at most 10 MB, in no memory; stored in the caller's own vault unless `vaultId` is given (409 if they have none) |
+| `POST /members`, `PATCH /members/:id` (Backend-33) | `avatarMediaId` accepts an avatar upload of the caller's | **Narrower:** it must now be an image (a photo from a memory, or the caller's own avatar upload); a video or a reply attachment gets 422. Replacing or clearing an uploaded avatar, or removing the person, soft-deletes the old upload |
 
 ---
 

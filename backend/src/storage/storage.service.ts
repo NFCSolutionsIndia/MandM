@@ -113,6 +113,21 @@ export class StorageService {
   }
 
   /**
+   * Where an avatar lives (BE-33): `vault/<vault>/avatar/<user>/asset/<asset>/<variant>`.
+   * The same shape as a memory's key with `avatar/<uploader>` in place of
+   * `memory/<memory>`, so `assetIdFromKey` reads both.
+   */
+  avatarKey(parts: {
+    vaultId: string;
+    userId: string;
+    assetId: string;
+    variant?: string;
+  }): string {
+    const variant = parts.variant ?? 'original';
+    return `vault/${parts.vaultId}/avatar/${parts.userId}/asset/${parts.assetId}/${variant}`;
+  }
+
+  /**
    * The asset id back out of a key.
    *
    * Lives here rather than at the call site because it is the same layout

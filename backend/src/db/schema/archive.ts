@@ -19,6 +19,7 @@ import {
 import {
   ALBUM_TYPE,
   MEDIA_KIND,
+  MEDIA_PURPOSE,
   MEMORY_MEMBER_SOURCE,
   MEMORY_VISIBILITY,
   OCCURRED_PRECISION,
@@ -232,8 +233,9 @@ export const mediaAssets = pgTable(
 
     /**
      * The memory this file belongs to — or NULL for a reply attachment
-     * (BE-26), which belongs to `reply_recipient_id` instead. Exactly one of
-     * the two is set (`ck_media_one_owner`).
+     * (BE-26), which belongs to `reply_recipient_id` instead, and for an
+     * avatar (BE-33), which belongs to neither. `purpose` says which, and
+     * `ck_media_owner_by_purpose` holds them together.
      */
     memoryId: uuidRef('memory_id').references(() => memories.id, {
       onDelete: 'cascade',
@@ -342,6 +344,13 @@ export const mediaAssets = pgTable(
 
     sortOrder: integer('sort_order').notNull().default(0),
 
+    /**
+     * What this file is for, and so what it belongs to (BE-33). An `avatar`
+     * belongs to no memory and no reply: only to `owner_id`, who alone may
+     * read it (`media_read`, 0034). See `ck_media_owner_by_purpose`.
+     */
+    purpose: enumColumn('purpose', MEDIA_PURPOSE).notNull().default('memory'),
+
     createdAt: createdAt(),
     deletedAt: utcTimestamp('deleted_at'),
   },
@@ -367,10 +376,19 @@ export const mediaAssets = pgTable(
     ),
     check('ck_media_bytes', sql`${t.bytes} >= 0`),
 
-    /** A file belongs to a memory or to a reply, never both, never neither. */
+    check('ck_media_purpose', sql.raw(enumCheck('purpose', MEDIA_PURPOSE))),
+
+    /**
+     * Each purpose has exactly its own owner (BE-33; replaces
+     * `ck_media_one_owner`): a memory file has a memory, a reply attachment
+     * a recipient, an avatar neither. A file with no owner is therefore an
+     * avatar by declaration, never by accident.
+     */
     check(
-      'ck_media_one_owner',
-      sql`num_nonnulls(${t.memoryId}, ${t.replyRecipientId}) = 1`,
+      'ck_media_owner_by_purpose',
+      sql`(${t.purpose} = 'memory' AND ${t.memoryId} IS NOT NULL AND ${t.replyRecipientId} IS NULL)
+       OR (${t.purpose} = 'reply' AND ${t.replyRecipientId} IS NOT NULL AND ${t.memoryId} IS NULL)
+       OR (${t.purpose} = 'avatar' AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)`,
     ),
   ],
 ).enableRLS();
@@ -410,6 +428,16 @@ export const uploadSessions = pgTable(
      */
     intendedReplyRecipientId: uuidRef('intended_reply_recipient_id').references(
       (): AnyPgColumn => capsuleRecipients.id,
+      { onDelete: 'cascade' },
+    ),
+
+    /**
+     * An avatar being uploaded (BE-33): the vault its file will live in. Set
+     * only for `purpose: avatar` uploads, which have no memory to take a
+     * vault from.
+     */
+    intendedAvatarVaultId: uuidRef('intended_avatar_vault_id').references(
+      () => vaults.id,
       { onDelete: 'cascade' },
     ),
 
