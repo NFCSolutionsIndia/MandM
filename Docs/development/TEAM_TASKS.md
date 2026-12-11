@@ -5,23 +5,23 @@
 > **Living document.** Each new screenshot, requirement or decision updates this file, and gets a line in the [Changelog](#9-changelog) at the bottom.
 > If a task here disagrees with older planning docs (`phase-*/`, `00_PROJECT_PLAN.md`), this file wins for the work listed in it.
 
-|                        |                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Milestone**          | **#2611.02**                                                                                                       |
-| **Current feature**    | People (members): required by milestone capsules                                                                   |
-| **Also in this round** | App version API · sessions (access/refresh/idle) · OTP over email or phone · usernames · search · upcoming moments · **calendar · notifications** (designs of 2026-11-17, see SCREEN_API_MAP.md) |
+|                        |                                                                                                                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Milestone**          | **#2611.02**                                                                                                                                                                                                            |
+| **Current feature**    | People (members): required by milestone capsules                                                                                                                                                                        |
+| **Also in this round** | App version API · sessions (access/refresh/idle) · OTP over email or phone · usernames · search · upcoming moments · **calendar · notifications** (designs of 2026-11-17, see SCREEN_API_MAP.md)                        |
 | **Next milestone**     | **MandM-Release-2 (#2612.01)**: capsule delivery to the recipient and all other open backend work, as user stories with backend and mobile tasks. See [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks). |
-| **Last updated**       | 2026-12-03                                                                                                         |
+| **Last updated**       | 2026-12-03                                                                                                                                                                                                              |
 
 **Team**
 
-| Person                       | Role      | Owns in this round                                                                                                                                               |
-| ---------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Person                       | Role      | Owns in this round                                                                                                                                                                                                                                                                                                 |
+| ---------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Akshara** (Akshara Peraka) | Backend   | Sign-in and sessions: tokens, idle logout, OTP channels, SMS, usernames, admin users API. Also built People, Events, app version and upcoming moments (moved from Omsai). **Now also:** capsule delivery to the recipient (Backend-22 media in open link, Backend-23 delivery email, Backend-24 public open page). |
-| **Omsai**                    | Backend   | Notification producers (BE-15), search speed (BE-17), occasion preparation (BE-14), holidays (BE-16). Search itself is done. |
-| **saig**                     | Mobile    | App-version gate, sign-in screens, token handling, profile/username, Calendar month and Jump to, Notifications |
-| **saib**                     | Mobile    | People screens, capsule person picker, Home "upcoming moments", Search screen, Calendar list |
-| **Naveen**                   | Admin web | App-version management, users and sessions pages, sign-in settings                       |
+| **Omsai**                    | Backend   | Notification producers (BE-15), search speed (BE-17), occasion preparation (BE-14), holidays (BE-16). Search itself is done.                                                                                                                                                                                       |
+| **saig**                     | Mobile    | App-version gate, sign-in screens, token handling, profile/username, Calendar month and Jump to, Notifications                                                                                                                                                                                                     |
+| **saib**                     | Mobile    | People screens, capsule person picker, Home "upcoming moments", Search screen, Calendar list                                                                                                                                                                                                                       |
+| **Naveen**                   | Admin web | App-version management, users and sessions pages, sign-in settings                                                                                                                                                                                                                                                 |
 
 ---
 
@@ -78,24 +78,25 @@ Each task in [§5](#5-tickets) follows the field order of the ticket form, so it
 
 Tickets marked **⛔ blocked** in §7 are waiting on these. Each one has a recommended default. If nobody objects, the default stands.
 
-| ID      | Question                                                                                                                                                                                            | Recommended default                                                                                                                                                                                               | Blocks        |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| **D-1** | Is the 30-day refresh lifetime **rolling** (each refresh issues a new 30-day token, so an active user is never logged out) or **absolute** (everyone signs in again every 30 days, however active)? | ✅ **Decided: rolling** (built in BE-01, migration 0019). A 7-day idle limit already logs out inactive users.                                                                                                                                                  | BE-01         |
-| **D-2** | Keep **opaque tokens** (a database row, revocable instantly) or switch access tokens to **JWT**?                                                                                                    | ✅ **Decided: opaque, for both tokens** (built in BE-01). The API already checks the session on every request for row-level security, so a JWT saves nothing and loses instant "sign out that device".                                         | BE-01         |
-| **D-3** | When **both** email and phone OTP are enabled, does the user **pick one**, or must they **verify both** at sign-up?                                                                                 | **Pick one.** The other can be added and verified later from Profile.                                                                                                                                             | BE-02, MOB-02 |
-| **D-4** | Which **SMS provider** sends phone OTPs?                                                                                                                                                            | **MSG91** for India (DLT-registered template), with Twilio as an option for other countries. Needs a company account and a registered sender ID before go-live.                                                   | BE-09         |
-| **D-5** | Can a user **change** their auto-generated username?                                                                                                                                                | ✅ **Decided: yes**, at most once every 14 days (`USERNAME_CHANGE_DAYS`), with an availability check. Built in BE-03.                                                                                                                                                  | BE-03, MOB-03 |
-| **D-6** | In search, does **"people"** mean only **my saved members**, or also **other app users found by username** (like Instagram)?                                                                        | ✅ **Decided by the Search design (2026-11-17): my members only.** The People row shows a saved person ("Dad · Mike Carter · Austin, TX · 18 memories"), not an app user. Built in BE-07.                                              | BE-07, MOB-06 |
-| **D-7** | **"Chats"** does not exist in the product yet. What is a chat?                                                                                                                                      | ✅ **Search part decided by the design:** its chips are All · People · Memories · **Dates**, with no Chats, so search has no chats section. ❓ **Still open:** the bottom nav has a **Chats** tab, and no chat feature is specified.                                                                           | BE-07, MOB-06 |
-| **D-8** | What counts as an **upcoming moment**?                                                                                                                                                              | Sealed capsules I sent that have not opened yet, plus upcoming birthdays and anniversaries of my people and my own events. Soonest first, 5 items. ✅ **Built with this default** in BE-06 (types: capsule, birthday, anniversary, event). Revisit only if the Home screenshot shows something different.                     | BE-06, MOB-05 |
-| **D-9** | Mobile split: are iOS (Swift) and Android (Kotlin) **separate codebases**?                                                                                                                          | If separate: **saig = iOS, saib = Android**, and each MOB ticket is created **twice**, once per platform, with the summary suffixed `(iOS)` / `(Android)`. If shared: one ticket each, split by feature as in §5. | all MOB       |
-| **D-10** | What is an occasion's **preparation**? Home and Calendar show chips "✓ Voice note", "Card — not yet", "✓ Video", "Family video 4/7", "No gift" and buttons "Record voice", "Her wishlist". | No default: this is a new model. Which items exist, whether they belong to the occasion or the person, and what "done" means all need a product answer. Nothing is built. | BE-14, BE-19, BE-20 |
-| **D-11** | **Built-in public holidays** ("St. Patrick's Day"): which countries, which data source, can a user hide them? | Until decided, only holidays the user adds (events of type `festival`) appear as `holiday`. | BE-16 |
-| **D-12** | Calendar "Jump to": does **"5 dates"** count every date, or every day that has one? | Both are returned (`count`, `days`); the app shows whichever design picks. | MOB-09 |
-| **D-13** | "**3 moments coming up this week**": the next 7 days, or the calendar week (Sun–Sat)? | ✅ **Built as the next 7 days** (`counts.next7Days`, named for what it is). Changing it is a new field, not a change. | BE-13, MOB-05 |
-| **D-14** | Do **quiet hours** silence everything? | ✅ **Built:** they apply to every type a user may switch off. Failed deliveries, security and billing still come through. | BE-12 |
-| **D-15** | Where is the recipient's **"open capsule" page** hosted, and on which public domain (this becomes `OPEN_LINK_BASE_URL`)? | A public route in the existing Next.js app (`admin/`) that needs no sign-in, on its own public domain (not the admin domain), e.g. `https://<domain>/open/{token}`. | Backend-23, Backend-24 |
-| **D-16** | How is a capsule **recipient matched to a user account**, so it appears in their app? | A verified email or phone that equals the recipient's, or the user opens the link while signed in and confirms "save to my account". Never before delivery. | Backend-30, Backend-31 |
+| ID       | Question                                                                                                                                                                                            | Recommended default                                                                                                                                                                                                                                                                                       | Blocks                 |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| **D-1**  | Is the 30-day refresh lifetime **rolling** (each refresh issues a new 30-day token, so an active user is never logged out) or **absolute** (everyone signs in again every 30 days, however active)? | ✅ **Decided: rolling** (built in BE-01, migration 0019). A 7-day idle limit already logs out inactive users.                                                                                                                                                                                             | BE-01                  |
+| **D-2**  | Keep **opaque tokens** (a database row, revocable instantly) or switch access tokens to **JWT**?                                                                                                    | ✅ **Decided: opaque, for both tokens** (built in BE-01). The API already checks the session on every request for row-level security, so a JWT saves nothing and loses instant "sign out that device".                                                                                                    | BE-01                  |
+| **D-3**  | When **both** email and phone OTP are enabled, does the user **pick one**, or must they **verify both** at sign-up?                                                                                 | **Pick one.** The other can be added and verified later from Profile.                                                                                                                                                                                                                                     | BE-02, MOB-02          |
+| **D-4**  | Which **SMS provider** sends phone OTPs?                                                                                                                                                            | **MSG91** for India (DLT-registered template), with Twilio as an option for other countries. Needs a company account and a registered sender ID before go-live.                                                                                                                                           | BE-09                  |
+| **D-5**  | Can a user **change** their auto-generated username?                                                                                                                                                | ✅ **Decided: yes**, at most once every 14 days (`USERNAME_CHANGE_DAYS`), with an availability check. Built in BE-03.                                                                                                                                                                                     | BE-03, MOB-03          |
+| **D-6**  | In search, does **"people"** mean only **my saved members**, or also **other app users found by username** (like Instagram)?                                                                        | ✅ **Decided by the Search design (2026-11-17): my members only.** The People row shows a saved person ("Dad · Mike Carter · Austin, TX · 18 memories"), not an app user. Built in BE-07.                                                                                                                 | BE-07, MOB-06          |
+| **D-7**  | **"Chats"** does not exist in the product yet. What is a chat?                                                                                                                                      | ✅ **Search part decided by the design:** its chips are All · People · Memories · **Dates**, with no Chats, so search has no chats section. ❓ **Still open:** the bottom nav has a **Chats** tab, and no chat feature is specified.                                                                      | BE-07, MOB-06          |
+| **D-8**  | What counts as an **upcoming moment**?                                                                                                                                                              | Sealed capsules I sent that have not opened yet, plus upcoming birthdays and anniversaries of my people and my own events. Soonest first, 5 items. ✅ **Built with this default** in BE-06 (types: capsule, birthday, anniversary, event). Revisit only if the Home screenshot shows something different. | BE-06, MOB-05          |
+| **D-9**  | Mobile split: are iOS (Swift) and Android (Kotlin) **separate codebases**?                                                                                                                          | If separate: **saig = iOS, saib = Android**, and each MOB ticket is created **twice**, once per platform, with the summary suffixed `(iOS)` / `(Android)`. If shared: one ticket each, split by feature as in §5.                                                                                         | all MOB                |
+| **D-10** | What is an occasion's **preparation**? Home and Calendar show chips "✓ Voice note", "Card — not yet", "✓ Video", "Family video 4/7", "No gift" and buttons "Record voice", "Her wishlist".          | No default: this is a new model. Which items exist, whether they belong to the occasion or the person, and what "done" means all need a product answer. Nothing is built.                                                                                                                                 | BE-14, BE-19, BE-20    |
+| **D-11** | **Built-in public holidays** ("St. Patrick's Day"): which countries, which data source, can a user hide them?                                                                                       | Until decided, only holidays the user adds (events of type `festival`) appear as `holiday`.                                                                                                                                                                                                               | BE-16                  |
+| **D-12** | Calendar "Jump to": does **"5 dates"** count every date, or every day that has one?                                                                                                                 | Both are returned (`count`, `days`); the app shows whichever design picks.                                                                                                                                                                                                                                | MOB-09                 |
+| **D-13** | "**3 moments coming up this week**": the next 7 days, or the calendar week (Sun–Sat)?                                                                                                               | ✅ **Built as the next 7 days** (`counts.next7Days`, named for what it is). Changing it is a new field, not a change.                                                                                                                                                                                     | BE-13, MOB-05          |
+| **D-14** | Do **quiet hours** silence everything?                                                                                                                                                              | ✅ **Built:** they apply to every type a user may switch off. Failed deliveries, security and billing still come through.                                                                                                                                                                                 | BE-12                  |
+| **D-15** | Where is the recipient's **"open capsule" page** hosted, and on which public domain (this becomes `OPEN_LINK_BASE_URL`)?                                                                            | A public route in the existing Next.js app (`admin/`) that needs no sign-in, on its own public domain (not the admin domain), e.g. `https://<domain>/open/{token}`.                                                                                                                                       | Backend-23, Backend-24 |
+| **D-16** | How is a capsule **recipient matched to a user account**, so it appears in their app?                                                                                                               | A verified email or phone that equals the recipient's, or the user opens the link while signed in and confirms "save to my account". Never before delivery.                                                                                                                                               | Backend-30, Backend-31 |
+| **D-17** | **Media Hub**: does it show only the photos and videos **I uploaded**, or everything in memories **I can see** (including shared family vaults)? Can a user download or delete from Media Hub?      | Everything in memories I can see (row-level security decides). View only in this release; delete stays on the memory.                                                                                                                                                                                     | Backend-34, Mobile-19  |
 
 ---
 
@@ -121,21 +122,22 @@ to the real API as soon as its backend ticket is "done".
 
 Everyone commits to `main`, and every green push to `main` deploys and migrates `mm_prod`. **Only one migration may be in flight at a time**, in this order:
 
-| Slot | Migration                                                                                 | Owner   | Ticket        | Status                                   |
-| ---- | ----------------------------------------------------------------------------------------- | ------- | ------------- | ---------------------------------------- |
-| 1    | `app_versions` table                                                                      | Akshara | BE-05         | ✅ merged as `0020_app_versions`          |
-| 2    | Sessions: refresh token, access expiry, `last_active_at`                                  | Akshara | BE-01         | ✅ merged as `0019_access_and_refresh_tokens` |
-| 3    | `users.username` plus a backfill for existing users                                       | Akshara | BE-03         | ✅ merged as `0018_usernames` + `0021_username_rules` |
-| 4    | OTP channel and phone: generalise `email_otps`, make `users.email` nullable, unique phone | Akshara | BE-02         | next free number (after 0022)            |
-| 5    | Indexes for upcoming moments and search, if `EXPLAIN` shows they are needed               | Akshara / Omsai | BE-06 / BE-07 | ✅ upcoming merged as `0022_upcoming_moments`; search still open |
-| 6    | `app_open_capsule` returns media (function replacement, no table change)                  | Akshara | Backend-22         | ✅ merged as `0027_open_capsule_media`    |
-| 6a   | `capsule_replies` read policy narrowed to the capsule owner (policy only, no table change) | Akshara | Backend-25         | `0028_replies_owner_only`, not yet merged; slots 7–10 take the numbers after it |
-| 7    | `capsules.cover_media_id`, excluded from `capsule_freeze()`                               | Akshara | Backend-32         | `0033_capsule_cover`, not yet merged (after 0032). `capsule_freeze()` is unchanged: it lists the columns it guards, so the new column is already outside it. Adds `app_capsule_cover()` (SECURITY INVOKER, so RLS applies) and re-creates `app_received_capsules()` with cover columns (DROP + CREATE because the return type changes; grant restated). Needs the database reviewer |
-| 8    | Avatar uploads: `media_assets` without a memory (or a separate avatar table)              | Akshara | Backend-33         | `0034_avatar_uploads`, not yet merged (after 0033). Chose a column, not a table: `media_assets.purpose` (`memory` / `reply` / `avatar`) with `ck_media_owner_by_purpose` replacing `ck_media_one_owner`; existing reply rows backfilled to `reply` before the CHECK. `upload_sessions.intended_avatar_vault_id`. `app_open_upload_complete()` re-created to insert `purpose = 'reply'`. `media_read` narrowed: an avatar is readable by its uploader only. Needs the database reviewer |
-| 9    | Reply media uploaded by token                                                             | Akshara | Backend-26         | `0029_reply_media`, not yet merged (after 0028). `media_assets.memory_id` nullable + `reply_recipient_id`, CHECK exactly one; token upload functions; `app_post_reply` checks the mediaId; `media_read` hides reply media from non-senders. Needs the database reviewer |
-| 9a   | `app_reschedule_capsule_delivery()` moves a sealed capsule's job to its new `unlock_at` (function only, no table change) | Akshara | Backend-27 | `0030_reschedule_delivery`, not yet merged (after 0029). The ticket said "no migration", but `mm_app` may only INSERT into `scheduled_jobs` (0005), so the move needs a SECURITY DEFINER function. It takes only the capsule id, sets `run_at` to the capsule's own date, and only the owner can call it. Needs the database reviewer |
-| 10   | `capsule_recipients.user_id` + recipient read functions                                    | Akshara | Backend-30         | `0031_received_capsules`, not yet merged (after 0030). Built on the D-16 proposal (verified email/phone after delivery, or "save to my account" with the link); confirm D-16 before merging. No new policy: SECURITY DEFINER functions keyed on the session user, delivered/opened only. Needs the database reviewer |
-| 10a  | `app_register_device()` (token moves to the signed-in user) + `app_forget_device()` for the worker | Akshara | Backend-31 | `0032_register_device`, not yet merged (after 0031). Functions only. Needs the database reviewer |
+| Slot | Migration                                                                                                                | Owner           | Ticket        | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------ | --------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `app_versions` table                                                                                                     | Akshara         | BE-05         | ✅ merged as `0020_app_versions`                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 2    | Sessions: refresh token, access expiry, `last_active_at`                                                                 | Akshara         | BE-01         | ✅ merged as `0019_access_and_refresh_tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 3    | `users.username` plus a backfill for existing users                                                                      | Akshara         | BE-03         | ✅ merged as `0018_usernames` + `0021_username_rules`                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 4    | OTP channel and phone: generalise `email_otps`, make `users.email` nullable, unique phone                                | Akshara         | BE-02         | next free number (after 0022)                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 5    | Indexes for upcoming moments and search, if `EXPLAIN` shows they are needed                                              | Akshara / Omsai | BE-06 / BE-07 | ✅ upcoming merged as `0022_upcoming_moments`; search still open                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 6    | `app_open_capsule` returns media (function replacement, no table change)                                                 | Akshara         | Backend-22    | ✅ merged as `0027_open_capsule_media`                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 6a   | `capsule_replies` read policy narrowed to the capsule owner (policy only, no table change)                               | Akshara         | Backend-25    | `0028_replies_owner_only`, not yet merged; slots 7–10 take the numbers after it                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 7    | `capsules.cover_media_id`, excluded from `capsule_freeze()`                                                              | Akshara         | Backend-32    | `0033_capsule_cover`, not yet merged (after 0032). `capsule_freeze()` is unchanged: it lists the columns it guards, so the new column is already outside it. Adds `app_capsule_cover()` (SECURITY INVOKER, so RLS applies) and re-creates `app_received_capsules()` with cover columns (DROP + CREATE because the return type changes; grant restated). Needs the database reviewer                                                                                                    |
+| 8    | Avatar uploads: `media_assets` without a memory (or a separate avatar table)                                             | Akshara         | Backend-33    | `0034_avatar_uploads`, not yet merged (after 0033). Chose a column, not a table: `media_assets.purpose` (`memory` / `reply` / `avatar`) with `ck_media_owner_by_purpose` replacing `ck_media_one_owner`; existing reply rows backfilled to `reply` before the CHECK. `upload_sessions.intended_avatar_vault_id`. `app_open_upload_complete()` re-created to insert `purpose = 'reply'`. `media_read` narrowed: an avatar is readable by its uploader only. Needs the database reviewer |
+| 9    | Reply media uploaded by token                                                                                            | Akshara         | Backend-26    | `0029_reply_media`, not yet merged (after 0028). `media_assets.memory_id` nullable + `reply_recipient_id`, CHECK exactly one; token upload functions; `app_post_reply` checks the mediaId; `media_read` hides reply media from non-senders. Needs the database reviewer                                                                                                                                                                                                                |
+| 9a   | `app_reschedule_capsule_delivery()` moves a sealed capsule's job to its new `unlock_at` (function only, no table change) | Akshara         | Backend-27    | `0030_reschedule_delivery`, not yet merged (after 0029). The ticket said "no migration", but `mm_app` may only INSERT into `scheduled_jobs` (0005), so the move needs a SECURITY DEFINER function. It takes only the capsule id, sets `run_at` to the capsule's own date, and only the owner can call it. Needs the database reviewer                                                                                                                                                  |
+| 10   | `capsule_recipients.user_id` + recipient read functions                                                                  | Akshara         | Backend-30    | `0031_received_capsules`, not yet merged (after 0030). Built on the D-16 proposal (verified email/phone after delivery, or "save to my account" with the link); confirm D-16 before merging. No new policy: SECURITY DEFINER functions keyed on the session user, delivered/opened only. Needs the database reviewer                                                                                                                                                                   |
+| 10a  | `app_register_device()` (token moves to the signed-in user) + `app_forget_device()` for the worker                       | Akshara         | Backend-31    | `0032_register_device`, not yet merged (after 0031). Functions only. Needs the database reviewer                                                                                                                                                                                                                                                                                                                                                                                       |
+| 11   | Media Hub index on `media_assets`, only if `EXPLAIN` shows one is needed                                                 | Akshara         | Backend-34    | not used so far. The page query starts from the caller's live vaults (`vault_members`, `revoked_at IS NULL`) through the existing `ix_media_vault`, then sorts the top 61; `test/media-hub.e2e-spec.ts` seeds 10,000 assets, prints `EXPLAIN (ANALYZE, BUFFERS)` and fails over 300 ms. Claim this slot only if that test or production `EXPLAIN` shows a sort over too many rows: then an index on `media_assets (vault_id, COALESCE(captured_at, created_at) DESC, id DESC) WHERE purpose = 'memory' AND deleted_at IS NULL` |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
@@ -634,9 +636,9 @@ Used by: MOB-05 (saib).
 
 > **Status: ✅ done 2026-11-17** by Akshara, commit `f2b3fd8` (together with BE-04). This ticket was added afterwards so the work is tracked. Code in `backend/src/people/events.*`, tests in `backend/test/people.api.e2e-spec.ts`, Postman folder `1f · Mobile API — events`.
 
-| Summary                                                          | Assign To      | Priority | Estimate | Tags                         |
-| ---------------------------------------------------------------- | -------------- | -------- | -------- | ---------------------------- |
-| `[BE-10] Events API: create, list, edit, archive, restore`       | Akshara Peraka | High     | 08:00    | `backend,people,events,home` |
+| Summary                                                    | Assign To      | Priority | Estimate | Tags                         |
+| ---------------------------------------------------------- | -------------- | -------- | -------- | ---------------------------- |
+| `[BE-10] Events API: create, list, edit, archive, restore` | Akshara Peraka | High     | 08:00    | `backend,people,events,home` |
 
 **Description**
 
@@ -696,8 +698,8 @@ Used by: BE-06 (upcoming moments). Mobile and admin screens for events are not t
 
 > **Status: ✅ done 2026-11-17** by Subbu (lead, with Claude), as part of the screen-coverage work. The Search design settled D-6 and D-7, and it differs from this card: the sections are **people, memories, dates** (no chats). The actual contract is `GET /search` in [SCREEN_API_MAP.md](SCREEN_API_MAP.md) §2 S3 and Postman folder `1h · Mobile API — search`. Code in `backend/src/search/`, tests in `backend/test/screens.e2e-spec.ts`. The card below is kept as written. Speed at 10,000+ memories is ticket BE-17.
 
-| Summary                                      | Assign To | Priority | Estimate | Tags             |
-| -------------------------------------------- | --------- | -------- | -------- | ---------------- |
+| Summary                                       | Assign To | Priority | Estimate | Tags             |
+| --------------------------------------------- | --------- | -------- | -------- | ---------------- |
 | `[BE-07] Search API: people, memories, dates` | Subbu     | Normal   | 12:00    | `backend,search` |
 
 **Description**
@@ -759,9 +761,9 @@ Used by: MOB-06 (saib).
 
 > **Status: ✅ done 2026-11-17** by Subbu (with Claude). Code in `backend/src/calendar/`, Postman folder `1g · Mobile API — calendar`, tests in `backend/test/screens.e2e-spec.ts`.
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-11] Calendar API: occurrences by range, per-month summary` | Subbu | High | 12:00 | `backend,calendar,people,events,capsules` |
+| Summary                                                         | Assign To | Priority | Estimate | Tags                                      |
+| --------------------------------------------------------------- | --------- | -------- | -------- | ----------------------------------------- |
+| `[BE-11] Calendar API: occurrences by range, per-month summary` | Subbu     | High     | 12:00    | `backend,calendar,people,events,capsules` |
 
 **Description**
 
@@ -811,9 +813,9 @@ Open: D-12 (does "5 dates" mean count or days). Both are returned.
 
 > **Status: ✅ done 2026-11-17** by Subbu (with Claude). Code in `backend/src/notifications/`, Postman folder `1i · Mobile API — notifications`.
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-12] Notifications: list, unread count, mark read, quiet hours` | Subbu | High | 08:00 | `backend,notifications` |
+| Summary                                                             | Assign To | Priority | Estimate | Tags                    |
+| ------------------------------------------------------------------- | --------- | -------- | -------- | ----------------------- |
+| `[BE-12] Notifications: list, unread count, mark read, quiet hours` | Subbu     | High     | 08:00    | `backend,notifications` |
 
 **Description**
 
@@ -860,9 +862,9 @@ The Settings screen (per-type switches) is not designed yet; the switches are li
 
 > **Status: ✅ done 2026-11-17** by Subbu (with Claude). Migration `0023_member_nickname_location` (additive, nullable).
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-13] Nickname, location, memoryCount, users/me avatar, upcoming counts/turns/types` | Subbu | High | 06:00 | `backend,people,home,migration` |
+| Summary                                                                                 | Assign To | Priority | Estimate | Tags                            |
+| --------------------------------------------------------------------------------------- | --------- | -------- | -------- | ------------------------------- |
+| `[BE-13] Nickname, location, memoryCount, users/me avatar, upcoming counts/turns/types` | Subbu     | High     | 06:00    | `backend,people,home,migration` |
 
 **Description**
 
@@ -899,9 +901,9 @@ Migration 0023 takes the next free migration slot. It has no backfill.
 
 #### BE-14 · Occasion preparation (voice note, card, video, gift status)
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-14] Occasion preparation: items and their status per occasion` | Omsai | Normal | 16:00 | `backend,home,calendar,occasions,needs-decision` |
+| Summary                                                             | Assign To | Priority | Estimate | Tags                                             |
+| ------------------------------------------------------------------- | --------- | -------- | -------- | ------------------------------------------------ |
+| `[BE-14] Occasion preparation: items and their status per occasion` | Omsai     | Normal   | 16:00    | `backend,home,calendar,occasions,needs-decision` |
 
 **Description**
 
@@ -941,9 +943,9 @@ Blocked by D-10. Related: BE-19 (family video) and BE-20 (gift / wishlist) are p
 
 > **Status: 🔧 built 2026-11-18, e2e not yet run.** Code in `backend/src/worker/notifications/`, migration `0026_notification_producers`, tests `test/notifications.worker.e2e-spec.ts` (needs `TEST_WORKER_DATABASE_URL`) and `notification-copy.spec.ts`. Push stays queued in `notifications.pending_channels` for PHASE-07; email goes out now for `capsule_failed` and for event reminders set to email. The automatic channel switch itself is the PHASE-05 delivery ladder: the "switched automatically" note appears whenever `delivery_attempts` shows another channel failed first.
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-15] Worker: create notifications (reminders, replies, deliveries)` | Omsai | High | 16:00 | `backend,worker,notifications` |
+| Summary                                                                 | Assign To | Priority | Estimate | Tags                           |
+| ----------------------------------------------------------------------- | --------- | -------- | -------- | ------------------------------ |
+| `[BE-15] Worker: create notifications (reminders, replies, deliveries)` | Omsai     | High     | 16:00    | `backend,worker,notifications` |
 
 **Description**
 
@@ -981,9 +983,9 @@ Never run the dev worker against mm_prod: it marks capsules delivered without se
 
 #### BE-16 · Built-in public holidays
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-16] Holiday catalogue for the calendar (by country)` | Omsai | Low | 08:00 | `backend,calendar,needs-decision` |
+| Summary                                                   | Assign To | Priority | Estimate | Tags                              |
+| --------------------------------------------------------- | --------- | -------- | -------- | --------------------------------- |
+| `[BE-16] Holiday catalogue for the calendar (by country)` | Omsai     | Low      | 08:00    | `backend,calendar,needs-decision` |
 
 **Description**
 
@@ -1011,9 +1013,9 @@ Blocked by D-11.
 
 #### BE-17 · Fast memory search at scale
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-17] Indexed memory search: maintain search_text, RLS-friendly query` | Omsai | Normal | 12:00 | `backend,search,database,performance` |
+| Summary                                                                   | Assign To | Priority | Estimate | Tags                                  |
+| ------------------------------------------------------------------------- | --------- | -------- | -------- | ------------------------------------- |
+| `[BE-17] Indexed memory search: maintain search_text, RLS-friendly query` | Omsai     | Normal   | 12:00    | `backend,search,database,performance` |
 
 **Description**
 
@@ -1054,9 +1056,9 @@ Security-sensitive: the function must match memories_read exactly (revoked_at IS
 
 #### BE-18 · Trusted people (legacy) invitations
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-18] Trusted person requests: invite, accept, decline` | — | Low | 16:00 | `backend,legacy,release-3` |
+| Summary                                                    | Assign To | Priority | Estimate | Tags                       |
+| ---------------------------------------------------------- | --------- | -------- | -------- | -------------------------- |
+| `[BE-18] Trusted person requests: invite, accept, decline` | —         | Low      | 16:00    | `backend,legacy,release-3` |
 
 **Description**
 
@@ -1082,9 +1084,9 @@ Not in Release 1. Listed so the design is not lost.
 
 #### BE-19 · Collaborative family video (clip contributions)
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-19] Family video: invite contributors, collect clips, progress (4 of 7)` | — | Low | 20:00 | `backend,capsules,collaboration,release-2` |
+| Summary                                                                       | Assign To | Priority | Estimate | Tags                                       |
+| ----------------------------------------------------------------------------- | --------- | -------- | -------- | ------------------------------------------ |
+| `[BE-19] Family video: invite contributors, collect clips, progress (4 of 7)` | —         | Low      | 20:00    | `backend,capsules,collaboration,release-2` |
 
 **Description**
 
@@ -1110,9 +1112,9 @@ Part of D-10 (the preparation chips).
 
 #### BE-20 · Wishlist and gifts
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-20] Person wishlist and gift status` | — | Low | 16:00 | `backend,people,gifting,release-3` |
+| Summary                                   | Assign To | Priority | Estimate | Tags                               |
+| ----------------------------------------- | --------- | -------- | -------- | ---------------------------------- |
+| `[BE-20] Person wishlist and gift status` | —         | Low      | 16:00    | `backend,people,gifting,release-3` |
 
 **Description**
 
@@ -1138,9 +1140,9 @@ Part of D-10.
 
 #### BE-21 · AI Helper
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[BE-21] AI Helper: natural-language questions over memories` | — | Low | 20:00 | `backend,ai,release-2` |
+| Summary                                                       | Assign To | Priority | Estimate | Tags                   |
+| ------------------------------------------------------------- | --------- | -------- | -------- | ---------------------- |
+| `[BE-21] AI Helper: natural-language questions over memories` | —         | Low      | 20:00    | `backend,ai,release-2` |
 
 **Description**
 
@@ -1426,6 +1428,7 @@ Depends on: MOB-04, the BE-04 contract.
 #### MOB-05 · Home: upcoming moments
 
 > **Update 2026-11-17 (Home design):**
+>
 > - Header: greeting from `GET /users/me` (`name`, `avatarUrl`). The bell dot comes from `GET /notifications/unread-count`.
 > - "3 moments coming up this week" = `counts.next7Days`.
 > - "Up next" carousel: card title from `title` ("Mom's birthday"), or "Dad turns 60" from `person.displayName` + `turns`. Under it, `person.name · person.location`, the photo `person.avatarUrl`, and "Tue, Mar 17 · in 2 days" from `date` / `daysLeft`.
@@ -1472,6 +1475,7 @@ Layout: waiting for the Home screenshot (§8).
 #### MOB-06 · Search screen
 
 > **Update 2026-11-17 (Search design), which replaces the tabs below:** the chips are **All · People · Memories · Dates**. There is no Chats tab.
+>
 > - API: `GET /search?q=&types=people,memories,dates&limit=5`. For "See all", send one type with `cursor`.
 > - People row: `displayName` · `name` · `location` · "`memoryCount` memories".
 > - Memory card: `thumbnailUrl` plus a badge from `mediaKind`.
@@ -1521,9 +1525,9 @@ Depends on: D-6, D-7, the BE-07 contract.
 
 #### MOB-09 · Calendar: month grid, year, "Jump to" sheet
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[MOB-09] Calendar tab: month grid, selected-day card, year view, Jump to` | saig | High | 16:00 | `mobile,calendar` |
+| Summary                                                                    | Assign To | Priority | Estimate | Tags              |
+| -------------------------------------------------------------------------- | --------- | -------- | -------- | ----------------- |
+| `[MOB-09] Calendar tab: month grid, selected-day card, year view, Jump to` | saig      | High     | 16:00    | `mobile,calendar` |
 
 **Description**
 
@@ -1563,9 +1567,9 @@ Depends on: BE-11 (live). Open: D-12 (count or days for "N dates").
 
 #### MOB-11 · Calendar: List view with chips and search
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[MOB-11] Calendar list: chips All/Birthdays/Holidays/Capsules, search, sections` | saib | Normal | 08:00 | `mobile,calendar` |
+| Summary                                                                           | Assign To | Priority | Estimate | Tags              |
+| --------------------------------------------------------------------------------- | --------- | -------- | -------- | ----------------- |
+| `[MOB-11] Calendar list: chips All/Birthdays/Holidays/Capsules, search, sections` | saib      | Normal   | 08:00    | `mobile,calendar` |
 
 **Description**
 
@@ -1594,9 +1598,9 @@ Depends on: BE-11 (live).
 
 #### MOB-10 · Notifications screen and bell
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[MOB-10] Notifications: list, read state, mark all read, quiet hours row` | saig | Normal | 10:00 | `mobile,notifications` |
+| Summary                                                                    | Assign To | Priority | Estimate | Tags                   |
+| -------------------------------------------------------------------------- | --------- | -------- | -------- | ---------------------- |
+| `[MOB-10] Notifications: list, read state, mark all read, quiet hours row` | saig      | Normal   | 10:00    | `mobile,notifications` |
 
 **Description**
 
@@ -1744,94 +1748,97 @@ Depends on: the BE-02 contract.
 
 > **Milestone: MandM-Release-2 (#2612.01).** Choose **MandM-Release-2** in the Milestone field of every ticket below.
 > Everything still open for the backend is listed here, grouped into **user stories**. Each story is a ticket of type **User Story**; its tasks are tickets of type **Task** under it.
-> Backend task cards are written in full under each story. Mobile task cards (Mobile-12 to Mobile-18) follow the stories, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+> Backend task cards are written in full under each story. Mobile task cards (Mobile-12 to Mobile-19) follow the stories, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
 > **IDs in this milestone use full names:** `UserStory-01`, `Backend-22`, `Mobile-12`. Numbers carry on from §5, and an ID is never reused. Tasks carried over from #2611.02 keep their old portal IDs and are shown here as, for example, **Backend-02 (was BE-02)**.
 
 ### How a story is filled into the ticket tool
 
 The story form has the same fields as the task form, in this order. Each story card below lists them the same way.
 
-| Form field | What goes in it |
-| --- | --- |
-| **Summary** | `[UserStory-xx] <short story title>` from the card |
-| **Description** | The card's **Description** block: the "As a … I want … so that …" text and its acceptance criteria |
-| **Assign To** | From the card. A story is owned by the developer whose backend tasks it depends on. |
-| **Reproducibility** | **Have not tried** |
-| **Severity** | **Low** |
-| **Priority** | From the card (the highest priority of its tasks) |
-| **Milestone** | **MandM-Release-2** |
-| **Steps To Reproduce** | The card's **Steps To Reproduce** block: how to check the whole story works end to end |
-| **Additional Information** | The card's **Additional Information** block: its tasks with estimates, and what blocks it |
-| **Attach Tags** | From the card, comma-separated. Every story has `user-story`. |
-| **Estimate** | **Leave empty.** The tasks carry the hours, and most stories add up to more than the 23:45 the field allows. |
-| **Task Type** | **User Story**. If the list has no such option, choose **Task** and keep `user-story` in the tags. |
-| **Worked Hours** | 0 |
-| **Upload Files** | A design screenshot, if there is one |
+| Form field                 | What goes in it                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Summary**                | `[UserStory-xx] <short story title>` from the card                                                           |
+| **Description**            | The card's **Description** block: the "As a … I want … so that …" text and its acceptance criteria           |
+| **Assign To**              | From the card. A story is owned by the developer whose backend tasks it depends on.                          |
+| **Reproducibility**        | **Have not tried**                                                                                           |
+| **Severity**               | **Low**                                                                                                      |
+| **Priority**               | From the card (the highest priority of its tasks)                                                            |
+| **Milestone**              | **MandM-Release-2**                                                                                          |
+| **Steps To Reproduce**     | The card's **Steps To Reproduce** block: how to check the whole story works end to end                       |
+| **Additional Information** | The card's **Additional Information** block: its tasks with estimates, and what blocks it                    |
+| **Attach Tags**            | From the card, comma-separated. Every story has `user-story`.                                                |
+| **Estimate**               | **Leave empty.** The tasks carry the hours, and most stories add up to more than the 23:45 the field allows. |
+| **Task Type**              | **User Story**. If the list has no such option, choose **Task** and keep `user-story` in the tags.           |
+| **Worked Hours**           | 0                                                                                                            |
+| **Upload Files**           | A design screenshot, if there is one                                                                         |
 
 Then create each task under the story (Task Type **Task**, Milestone **MandM-Release-2**), with `[UserStory-xx]` added at the end of its **Additional Information** so the two are linked.
 
 All tasks in this section (backend and mobile): **Milestone: MandM-Release-2 · Task Type: Task · Reproducibility: Have not tried · Severity: Low · Worked Hours: 0.**
-All new backend tasks (Backend-22 to Backend-33) are assigned to **Akshara Peraka**. Mobile tasks (Mobile-12 to Mobile-18) have **Assign To = —** until the mobile owners are agreed.
+All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Peraka**. Mobile tasks (Mobile-12 to Mobile-19) have **Assign To = —** until the mobile owners are agreed.
 
 ### Story map
 
-| Story | Who it is for | Backend tasks | Mobile tasks | Blocked by |
-| --- | --- | --- | --- | --- |
-| **UserStory-01** Recipient opens a capsule from the email | Recipient | Backend-22, Backend-23, Backend-24 | none (web page) | D-15 |
-| **UserStory-02** Sender reads replies | Sender | Backend-25, Backend-26 | Mobile-12 | Backend-24 |
-| **UserStory-03** Sender changes the unlock date after sealing | Sender | Backend-27 | Mobile-13 | — |
-| **UserStory-04** Capsule reaches people without email, or when email is down | Recipient | Backend-28, Backend-29 | none | D-4, Backend-09 |
-| **UserStory-05** Recipient who has the app sees capsules sent to them | Recipient | Backend-30, Backend-31 | Mobile-14, Mobile-15, Mobile-16 | D-16 |
-| **UserStory-06** Capsule cover photo on Home and Calendar | Sender | Backend-32 | Mobile-17 | — |
-| **UserStory-07** Add a person's photo straight from the camera or gallery | Sender | Backend-33 | Mobile-18 | — |
-| **UserStory-08** Sign in with a phone number *(carried from #2611.02)* | Everyone | Backend-02, Backend-09 | Mobile-02 (phone part) | D-3, D-4 |
-| **UserStory-09** Prepare for an occasion *(carried)* | Sender | Backend-14 | card after D-10 | D-10 |
-| **UserStory-10** Public holidays in the calendar *(carried)* | Everyone | Backend-16 | none | D-11 |
-| **UserStory-11** Search stays fast with a large archive *(carried)* | Everyone | Backend-17 | none | DB review |
+| Story                                                                        | Who it is for | Backend tasks                      | Mobile tasks                    | Blocked by             |
+| ---------------------------------------------------------------------------- | ------------- | ---------------------------------- | ------------------------------- | ---------------------- |
+| **UserStory-01** Recipient opens a capsule from the email                    | Recipient     | Backend-22, Backend-23, Backend-24 | none (web page)                 | D-15                   |
+| **UserStory-02** Sender reads replies                                        | Sender        | Backend-25, Backend-26             | Mobile-12                       | Backend-24             |
+| **UserStory-03** Sender changes the unlock date after sealing                | Sender        | Backend-27                         | Mobile-13                       | —                      |
+| **UserStory-04** Capsule reaches people without email, or when email is down | Recipient     | Backend-28, Backend-29             | none                            | D-4, Backend-09        |
+| **UserStory-05** Recipient who has the app sees capsules sent to them        | Recipient     | Backend-30, Backend-31             | Mobile-14, Mobile-15, Mobile-16 | D-16                   |
+| **UserStory-06** Capsule cover photo on Home and Calendar                    | Sender        | Backend-32                         | Mobile-17                       | —                      |
+| **UserStory-07** Add a person's photo straight from the camera or gallery    | Sender        | Backend-33                         | Mobile-18                       | —                      |
+| **UserStory-12** Media Hub: every photo and video from my memories, by date  | Everyone      | Backend-34                         | Mobile-19                       | D-17 (default applies) |
+| **UserStory-08** Sign in with a phone number _(carried from #2611.02)_       | Everyone      | Backend-02, Backend-09             | Mobile-02 (phone part)          | D-3, D-4               |
+| **UserStory-09** Prepare for an occasion _(carried)_                         | Sender        | Backend-14                         | card after D-10                 | D-10                   |
+| **UserStory-10** Public holidays in the calendar _(carried)_                 | Everyone      | Backend-16                         | none                            | D-11                   |
+| **UserStory-11** Search stays fast with a large archive _(carried)_          | Everyone      | Backend-17                         | none                            | DB review              |
 
 Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backend-20 wishlist, Backend-21 AI Helper) stays in §5 and is **not** in this milestone.
 
 ### Status board (next milestone)
 
-| Task | Story | Title | Owner | Priority | Estimate | Status | Blocked by |
-| --- | --- | --- | --- | --- | ---: | --- | --- |
-| Backend-22 | UserStory-01 | Open link returns media (signed URLs) | Akshara | High | 08:00 | todo | — |
-| Backend-23 | UserStory-01 | Capsule delivery email (ZeptoMail) + OPEN_LINK_BASE_URL | Akshara | High | 08:00 | todo | D-15 |
-| Backend-24 | UserStory-01 | Public "open capsule" page + reply box | Akshara | High | 16:00 | todo | D-15, Backend-22 |
-| Backend-25 | UserStory-02 | Sender's replies list API | Akshara | High | 06:00 | todo | — |
-| Backend-26 | UserStory-02 | Photo or voice note in a reply | Akshara | Normal | 12:00 | todo | Backend-24 |
-| Backend-27 | UserStory-03 | Move the scheduled delivery when the date changes | Akshara | High | 06:00 | todo | — |
-| Backend-28 | UserStory-04 | SMS and WhatsApp delivery | Akshara | Normal | 12:00 | ⛔ blocked | D-4, Backend-09 |
-| Backend-29 | UserStory-04 | Amazon SES fallback for delivery email | Akshara | Low | 06:00 | todo | Backend-23 |
-| Backend-30 | UserStory-05 | Received capsules for signed-in recipients | Akshara | Normal | 14:00 | ⛔ blocked | D-16 |
-| Backend-31 | UserStory-05 | Device registration + push to recipients | Akshara | Normal | 10:00 | todo | Backend-30, FCM/APNs keys |
-| Backend-32 | UserStory-06 | Capsule cover photo in Home, Calendar, lists | Akshara | Normal | 06:00 | todo | — |
-| Backend-33 | UserStory-07 | Direct upload for a person's profile photo | Akshara | Normal | 08:00 | todo | — |
-| Backend-02 | UserStory-08 | OTP email / phone via `.env` | Akshara | Normal | 14:00 | ⛔ blocked | D-3 |
-| Backend-09 | UserStory-08 | SMS provider integration | Akshara | Normal | 08:00 | ⛔ blocked | D-4, Backend-02 |
-| Backend-14 | UserStory-09 | Occasion preparation | Omsai | Normal | 16:00 | ⛔ blocked | D-10 |
-| Backend-16 | UserStory-10 | Built-in holidays | Omsai | Low | 08:00 | ⛔ blocked | D-11 |
-| Backend-17 | UserStory-11 | Fast memory search at scale | Omsai | Normal | 12:00 | todo | DB review |
-| Mobile-12 | UserStory-02 | Replies on capsule detail | — | High | 08:00 | todo | Backend-25 contract |
-| Mobile-13 | UserStory-03 | Edit date on a sealed capsule | — | High | 04:00 | todo | Backend-27 (release together) |
-| Mobile-14 | UserStory-05 | Received tab and capsule viewer | — | Normal | 16:00 | ⛔ blocked | Backend-30 (D-16), design |
-| Mobile-15 | UserStory-05 | App Links for `/open/{token}` | — | Normal | 06:00 | ⛔ blocked | D-15, Mobile-14, release signing |
-| Mobile-16 | UserStory-05 | Push notifications (FCM) | — | Normal | 10:00 | todo | Backend-31 contract, Firebase project |
-| Mobile-17 | UserStory-06 | Capsule covers + pick cover | — | Normal | 06:00 | todo | Backend-32 contract |
-| Mobile-18 | UserStory-07 | Person photo upload | — | Normal | 06:00 | todo | Backend-33 contract |
-| Mobile-02 | UserStory-08 | Sign-in and OTP screens (phone part) | saig | High | 12:00 | ⛔ blocked | D-3, Backend-02 contract |
+| Task       | Story        | Title                                                   | Owner   | Priority | Estimate | Status     | Blocked by                            |
+| ---------- | ------------ | ------------------------------------------------------- | ------- | -------- | -------: | ---------- | ------------------------------------- |
+| Backend-22 | UserStory-01 | Open link returns media (signed URLs)                   | Akshara | High     |    08:00 | todo       | —                                     |
+| Backend-23 | UserStory-01 | Capsule delivery email (ZeptoMail) + OPEN_LINK_BASE_URL | Akshara | High     |    08:00 | todo       | D-15                                  |
+| Backend-24 | UserStory-01 | Public "open capsule" page + reply box                  | Akshara | High     |    16:00 | todo       | D-15, Backend-22                      |
+| Backend-25 | UserStory-02 | Sender's replies list API                               | Akshara | High     |    06:00 | todo       | —                                     |
+| Backend-26 | UserStory-02 | Photo or voice note in a reply                          | Akshara | Normal   |    12:00 | todo       | Backend-24                            |
+| Backend-27 | UserStory-03 | Move the scheduled delivery when the date changes       | Akshara | High     |    06:00 | todo       | —                                     |
+| Backend-28 | UserStory-04 | SMS and WhatsApp delivery                               | Akshara | Normal   |    12:00 | ⛔ blocked | D-4, Backend-09                       |
+| Backend-29 | UserStory-04 | Amazon SES fallback for delivery email                  | Akshara | Low      |    06:00 | todo       | Backend-23                            |
+| Backend-30 | UserStory-05 | Received capsules for signed-in recipients              | Akshara | Normal   |    14:00 | ⛔ blocked | D-16                                  |
+| Backend-31 | UserStory-05 | Device registration + push to recipients                | Akshara | Normal   |    10:00 | todo       | Backend-30, FCM/APNs keys             |
+| Backend-32 | UserStory-06 | Capsule cover photo in Home, Calendar, lists            | Akshara | Normal   |    06:00 | todo       | —                                     |
+| Backend-33 | UserStory-07 | Direct upload for a person's profile photo              | Akshara | Normal   |    08:00 | todo       | —                                     |
+| Backend-34 | UserStory-12 | Media Hub API (photos and videos by date)               | Akshara | Normal   |    10:00 | todo       | — (D-17 default)                      |
+| Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
+| Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
+| Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
+| Backend-16 | UserStory-10 | Built-in holidays                                       | Omsai   | Low      |    08:00 | ⛔ blocked | D-11                                  |
+| Backend-17 | UserStory-11 | Fast memory search at scale                             | Omsai   | Normal   |    12:00 | todo       | DB review                             |
+| Mobile-12  | UserStory-02 | Replies on capsule detail                               | —       | High     |    08:00 | todo       | Backend-25 contract                   |
+| Mobile-13  | UserStory-03 | Edit date on a sealed capsule                           | —       | High     |    04:00 | todo       | Backend-27 (release together)         |
+| Mobile-14  | UserStory-05 | Received tab and capsule viewer                         | —       | Normal   |    16:00 | ⛔ blocked | Backend-30 (D-16), design             |
+| Mobile-15  | UserStory-05 | App Links for `/open/{token}`                           | —       | Normal   |    06:00 | ⛔ blocked | D-15, Mobile-14, release signing      |
+| Mobile-16  | UserStory-05 | Push notifications (FCM)                                | —       | Normal   |    10:00 | todo       | Backend-31 contract, Firebase project |
+| Mobile-17  | UserStory-06 | Capsule covers + pick cover                             | —       | Normal   |    06:00 | todo       | Backend-32 contract                   |
+| Mobile-18  | UserStory-07 | Person photo upload                                     | —       | Normal   |    06:00 | todo       | Backend-33 contract                   |
+| Mobile-19  | UserStory-12 | Me → Media Hub (date-grouped grid + viewer)             | —       | Normal   |    12:00 | todo       | Backend-34 contract                   |
+| Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
-**Backend total:** 170:00 across 17 tasks: new work (Backend-22 to Backend-33, all on Akshara) 112:00, carried over from #2611.02 58:00.
-**Mobile total:** 68:00 across 8 tasks: new work (Mobile-12 to Mobile-18) 56:00, carried over Mobile-02 12:00.
-**Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
+**Backend total:** 180:00 across 18 tasks: new work (Backend-22 to Backend-34, all on Akshara) 122:00, carried over from #2611.02 58:00.
+**Mobile total:** 80:00 across 9 tasks: new work (Mobile-12 to Mobile-19) 68:00, carried over Mobile-02 12:00.
+**Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
 
 ---
 
 ### UserStory-01 · Recipient opens a capsule from the email
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-01] Recipient gets the capsule by email and opens it on the web, with media and reply` | Akshara Peraka | High | MandM-Release-2 | — | `user-story,capsules,recipient,delivery,email,web` |
+| Summary                                                                                            | Assign To      | Priority | Milestone       | Estimate | Tags                                               |
+| -------------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | -------------------------------------------------- |
+| `[UserStory-01] Recipient gets the capsule by email and opens it on the web, with media and reply` | Akshara Peraka | High     | MandM-Release-2 | —        | `user-story,capsules,recipient,delivery,email,web` |
 
 **Description**
 
@@ -1871,12 +1878,11 @@ Estimate left empty: the tasks carry the hours, and the total is over the 23:45 
 
 The task cards for this story follow.
 
-
 #### Backend-22 · Recipient open link returns the capsule's media
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-22] Open link: include photos, videos and audio with signed download URLs` | Akshara Peraka | High | 08:00 | `backend,capsules,recipient,media,migration` |
+| Summary                                                                              | Assign To      | Priority | Estimate | Tags                                         |
+| ------------------------------------------------------------------------------------ | -------------- | -------- | -------- | -------------------------------------------- |
+| `[Backend-22] Open link: include photos, videos and audio with signed download URLs` | Akshara Peraka | High     | 08:00    | `backend,capsules,recipient,media,migration` |
 
 **Description**
 
@@ -1944,9 +1950,9 @@ flow; that is Backend-26.
 
 #### Backend-23 · Send the capsule link by email (ZeptoMail) and set OPEN_LINK_BASE_URL
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-23] Capsule delivery email through MailService (ZeptoMail SMTP) + OPEN_LINK_BASE_URL` | Akshara Peraka | High | 08:00 | `backend,worker,capsules,email,delivery` |
+| Summary                                                                                         | Assign To      | Priority | Estimate | Tags                                     |
+| ----------------------------------------------------------------------------------------------- | -------------- | -------- | -------- | ---------------------------------------- |
+| `[Backend-23] Capsule delivery email through MailService (ZeptoMail SMTP) + OPEN_LINK_BASE_URL` | Akshara Peraka | High     | 08:00    | `backend,worker,capsules,email,delivery` |
 
 **Description**
 
@@ -2030,9 +2036,9 @@ Related tasks: Backend-29 (fallback provider), Backend-28 (SMS/WhatsApp), Backen
 
 #### Backend-24 · Public "open capsule" web page with a reply box
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-24] Public web page to open a capsule and reply (no account needed)` | Akshara Peraka | High | 16:00 | `backend,web,capsules,recipient,reply` |
+| Summary                                                                        | Assign To      | Priority | Estimate | Tags                                   |
+| ------------------------------------------------------------------------------ | -------------- | -------- | -------- | -------------------------------------- |
+| `[Backend-24] Public web page to open a capsule and reply (no account needed)` | Akshara Peraka | High     | 16:00    | `backend,web,capsules,recipient,reply` |
 
 **Description**
 
@@ -2107,9 +2113,9 @@ app links for /open/{token}).
 
 ### UserStory-02 · Sender reads replies
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-02] Sender reads every reply to a delivered capsule, with any photo or voice note` | Akshara Peraka | High | MandM-Release-2 | — | `user-story,capsules,replies` |
+| Summary                                                                                        | Assign To      | Priority | Milestone       | Estimate | Tags                          |
+| ---------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | ----------------------------- |
+| `[UserStory-02] Sender reads every reply to a delivered capsule, with any photo or voice note` | Akshara Peraka | High     | MandM-Release-2 | —        | `user-story,capsules,replies` |
 
 **Description**
 
@@ -2142,12 +2148,11 @@ Estimate left empty: the tasks carry the hours.
 
 The task cards for this story follow.
 
-
 #### Backend-25 · Sender's replies list API
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-25] GET /capsules/{id}/replies: the sender reads replies` | Akshara Peraka | High | 06:00 | `backend,capsules,replies` |
+| Summary                                                             | Assign To      | Priority | Estimate | Tags                       |
+| ------------------------------------------------------------------- | -------------- | -------- | -------- | -------------------------- |
+| `[Backend-25] GET /capsules/{id}/replies: the sender reads replies` | Akshara Peraka | High     | 06:00    | `backend,capsules,replies` |
 
 **Description**
 
@@ -2189,9 +2194,9 @@ Files: backend/src/capsules/, backend/src/db/schema/promises.ts (capsule_replies
 
 #### Backend-26 · Photo or voice note in a reply
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-26] Reply with one photo or voice note, uploaded by token (no account)` | Akshara Peraka | Normal | 12:00 | `backend,capsules,replies,media,migration` |
+| Summary                                                                           | Assign To      | Priority | Estimate | Tags                                       |
+| --------------------------------------------------------------------------------- | -------------- | -------- | -------- | ------------------------------------------ |
+| `[Backend-26] Reply with one photo or voice note, uploaded by token (no account)` | Akshara Peraka | Normal   | 12:00    | `backend,capsules,replies,media,migration` |
 
 **Description**
 
@@ -2242,9 +2247,9 @@ Migration: yes. Take the next slot in §4.
 
 ### UserStory-03 · Sender changes the unlock date after sealing
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-03] Sender changes a sealed capsule's unlock date while it is still editable, and delivery moves with it` | Akshara Peraka | High | MandM-Release-2 | — | `user-story,capsules,bug` |
+| Summary                                                                                                               | Assign To      | Priority | Milestone       | Estimate | Tags                      |
+| --------------------------------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | ------------------------- |
+| `[UserStory-03] Sender changes a sealed capsule's unlock date while it is still editable, and delivery moves with it` | Akshara Peraka | High     | MandM-Release-2 | —        | `user-story,capsules,bug` |
 
 **Description**
 
@@ -2279,12 +2284,11 @@ Release Backend-27 and Mobile-13 together: the app must not offer the change bef
 
 The task cards for this story follow.
 
-
 #### Backend-27 · Move the scheduled delivery when the unlock date changes
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-27] PATCH /capsules/{id}: changing unlockAt on a sealed capsule reschedules its delivery` | Akshara Peraka | High | 06:00 | `backend,capsules,worker,bug` |
+| Summary                                                                                             | Assign To      | Priority | Estimate | Tags                          |
+| --------------------------------------------------------------------------------------------------- | -------------- | -------- | -------- | ----------------------------- |
+| `[Backend-27] PATCH /capsules/{id}: changing unlockAt on a sealed capsule reschedules its delivery` | Akshara Peraka | High     | 06:00    | `backend,capsules,worker,bug` |
 
 **Description**
 
@@ -2338,9 +2342,9 @@ backend/src/worker/job-queue.service.ts.
 
 ### UserStory-04 · Capsule reaches people without email, or when email is down
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-04] Capsule is delivered by SMS or WhatsApp, and email falls back to a second provider` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,delivery,sms,whatsapp,email` |
+| Summary                                                                                             | Assign To      | Priority | Milestone       | Estimate | Tags                                     |
+| --------------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | ---------------------------------------- |
+| `[UserStory-04] Capsule is delivered by SMS or WhatsApp, and email falls back to a second provider` | Akshara Peraka | Normal   | MandM-Release-2 | —        | `user-story,delivery,sms,whatsapp,email` |
 
 **Description**
 
@@ -2373,12 +2377,11 @@ Blocked by: D-4 (SMS provider), Backend-09 (SmsService, was BE-09), DLT and What
 
 The task cards for this story follow.
 
-
 #### Backend-28 · SMS and WhatsApp delivery
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-28] Capsule delivery over SMS and WhatsApp` | Akshara Peraka | Normal | 12:00 | `backend,worker,delivery,sms,whatsapp` |
+| Summary                                               | Assign To      | Priority | Estimate | Tags                                   |
+| ----------------------------------------------------- | -------------- | -------- | -------- | -------------------------------------- |
+| `[Backend-28] Capsule delivery over SMS and WhatsApp` | Akshara Peraka | Normal   | 12:00    | `backend,worker,delivery,sms,whatsapp` |
 
 **Description**
 
@@ -2419,9 +2422,9 @@ No migration.
 
 #### Backend-29 · Amazon SES fallback for delivery email
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-29] Delivery email falls back to Amazon SES when ZeptoMail fails` | Akshara Peraka | Low | 06:00 | `backend,worker,email,delivery` |
+| Summary                                                                     | Assign To      | Priority | Estimate | Tags                            |
+| --------------------------------------------------------------------------- | -------------- | -------- | -------- | ------------------------------- |
+| `[Backend-29] Delivery email falls back to Amazon SES when ZeptoMail fails` | Akshara Peraka | Low      | 06:00    | `backend,worker,email,delivery` |
 
 **Description**
 
@@ -2457,9 +2460,9 @@ Depends on: Backend-23. Needs an AWS account with SES out of sandbox and a verif
 
 ### UserStory-05 · Recipient who has the app sees capsules sent to them
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-05] Recipient with the app sees received capsules, opens email links in the app, and gets a push` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,capsules,recipient,push,deeplink` |
+| Summary                                                                                                       | Assign To      | Priority | Milestone       | Estimate | Tags                                          |
+| ------------------------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | --------------------------------------------- |
+| `[UserStory-05] Recipient with the app sees received capsules, opens email links in the app, and gets a push` | Akshara Peraka | Normal   | MandM-Release-2 | —        | `user-story,capsules,recipient,push,deeplink` |
 
 **Description**
 
@@ -2496,12 +2499,11 @@ Estimate left empty: the tasks carry the hours, and the total is over the 23:45 
 
 The task cards for this story follow.
 
-
 #### Backend-30 · Received capsules for signed-in recipients
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-30] GET /me/received-capsules and open by session` | Akshara Peraka | Normal | 14:00 | `backend,capsules,recipient,migration` |
+| Summary                                                      | Assign To      | Priority | Estimate | Tags                                   |
+| ------------------------------------------------------------ | -------------- | -------- | -------- | -------------------------------------- |
+| `[Backend-30] GET /me/received-capsules and open by session` | Akshara Peraka | Normal   | 14:00    | `backend,capsules,recipient,migration` |
 
 **Description**
 
@@ -2546,9 +2548,9 @@ Migration: yes. Take the next slot in §4. Needs the database reviewer for RLS.
 
 #### Backend-31 · Device registration and push to recipients who have the app
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-31] Device registration API + push to a registered recipient on delivery (FCM / APNs)` | Akshara Peraka | Normal | 10:00 | `backend,worker,push,delivery` |
+| Summary                                                                                          | Assign To      | Priority | Estimate | Tags                           |
+| ------------------------------------------------------------------------------------------------ | -------------- | -------- | -------- | ------------------------------ |
+| `[Backend-31] Device registration API + push to a registered recipient on delivery (FCM / APNs)` | Akshara Peraka | Normal   | 10:00    | `backend,worker,push,delivery` |
 
 **Description**
 
@@ -2588,9 +2590,9 @@ the devices table already has device_token, push_provider, platform and failure_
 
 ### UserStory-06 · Capsule cover photo on Home and Calendar
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-06] Each capsule shows a cover photo on Home, in the Calendar and in the capsule list` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,capsules,home,calendar` |
+| Summary                                                                                            | Assign To      | Priority | Milestone       | Estimate | Tags                                |
+| -------------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | ----------------------------------- |
+| `[UserStory-06] Each capsule shows a cover photo on Home, in the Calendar and in the capsule list` | Akshara Peraka | Normal   | MandM-Release-2 | —        | `user-story,capsules,home,calendar` |
 
 **Description**
 
@@ -2621,12 +2623,11 @@ Needs one migration (slot 7).
 
 The task cards for this story follow.
 
-
 #### Backend-32 · Capsule cover photo in Home, Calendar and lists
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-32] capsules.cover_media_id + coverUrl in upcoming moments, calendar and capsule APIs` | Akshara Peraka | Normal | 06:00 | `backend,capsules,home,calendar,migration` |
+| Summary                                                                                          | Assign To      | Priority | Estimate | Tags                                       |
+| ------------------------------------------------------------------------------------------------ | -------------- | -------- | -------- | ------------------------------------------ |
+| `[Backend-32] capsules.cover_media_id + coverUrl in upcoming moments, calendar and capsule APIs` | Akshara Peraka | Normal   | 06:00    | `backend,capsules,home,calendar,migration` |
 
 **Description**
 
@@ -2669,9 +2670,9 @@ Files: capsules, moments and calendar services; 0005_freezing_ghost_rider.sql (c
 
 ### UserStory-07 · Add a person's photo straight from the camera or gallery
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-07] User sets a person's profile photo from the camera or gallery without creating a memory` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,people,media` |
+| Summary                                                                                                  | Assign To      | Priority | Milestone       | Estimate | Tags                      |
+| -------------------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | ------------------------- |
+| `[UserStory-07] User sets a person's profile photo from the camera or gallery without creating a memory` | Akshara Peraka | Normal   | MandM-Release-2 | —        | `user-story,people,media` |
 
 **Description**
 
@@ -2703,12 +2704,11 @@ Needs one migration (slot 8).
 
 The task cards for this story follow.
 
-
 #### Backend-33 · Direct upload for a person's profile photo
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Backend-33] Upload an avatar for a person without creating a memory` | Akshara Peraka | Normal | 08:00 | `backend,people,media,migration` |
+| Summary                                                                | Assign To      | Priority | Estimate | Tags                             |
+| ---------------------------------------------------------------------- | -------------- | -------- | -------- | -------------------------------- |
+| `[Backend-33] Upload an avatar for a person without creating a memory` | Akshara Peraka | Normal   | 08:00    | `backend,people,media,migration` |
 
 **Description**
 
@@ -2752,15 +2752,132 @@ backend/src/db/schema/archive.ts.
 
 ---
 
+### UserStory-12 · Media Hub: every photo and video from my memories, by date
+
+| Summary                                                                                               | Assign To      | Priority | Milestone       | Estimate | Tags                       |
+| ----------------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | -------------------------- |
+| `[UserStory-12] User sees all photos and videos shared in memories in one Media Hub, grouped by date` | Akshara Peraka | Normal   | MandM-Release-2 | —        | `user-story,media,profile` |
+
+**Description**
+
+```text
+As a user,
+I want one place where every photo and video I have shared through my memories is kept, grouped by date,
+so that I can find a picture without opening each memory.
+
+Acceptance criteria
+- The Me page has a new row "Media Hub", directly below "Change username".
+- Media Hub shows the photos and videos from my memories as a grid, grouped under date headers
+  (newest first), e.g. "Today", "Yesterday", "Fri, 6 Dec 2026".
+- Filter chips: All · Photos · Videos.
+- A video tile shows a play badge and its length.
+- Tapping a tile opens it full screen; swiping moves to the next item; "Go to memory" opens the memory it came from.
+- A new photo or video added to a memory appears in Media Hub without any extra step.
+- Deleted memories and deleted media disappear from Media Hub.
+- Profile photos (Backend-33), capsule-only media and reply media do not appear.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Create a memory today with 2 photos and 1 video. Open Me -> Media Hub: the 3 items are under "Today".
+2. Create a memory with a photo taken last month: it appears under that date.
+3. Tap Videos: only the video remains. Tap it: it plays full screen.
+4. Tap "Go to memory": the right memory opens.
+5. Delete the first memory: its 3 items are gone from Media Hub.
+6. Set a person's profile photo: it does not appear in Media Hub.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-34 (10:00), Mobile-19 (12:00). Total 22:00.
+Open decision D-17 (whose media is shown). Built with the default until it is answered.
+May need one migration (slot 11) for an index; check EXPLAIN first.
+```
+
+The task cards for this story follow. The mobile card is Mobile-19, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+
+#### Backend-34 · Media Hub API: memory photos and videos grouped by date
+
+| Summary                                                                                      | Assign To      | Priority | Estimate | Tags                    |
+| -------------------------------------------------------------------------------------------- | -------------- | -------- | -------- | ----------------------- |
+| `[Backend-34] Media Hub API: list memory photos and videos by date, with filters and paging` | Akshara Peraka | Normal   | 10:00    | `backend,media,profile` |
+
+**Description**
+
+```text
+Goal
+One endpoint that lists every photo and video attached to the caller's memories, newest first,
+with the date each one belongs to, so the app can show them grouped by date.
+
+API
+GET /api/v1/media?type=all|photo|video&cursor=&limit=60   (default 60, max 120)
+-> 200 {
+     "items": [
+       { "id": "...", "type": "photo", "date": "2026-12-06",
+         "capturedAt": "2026-12-06T09:12:00Z", "createdAt": "2026-12-06T10:00:00Z",
+         "thumbnailUrl": "...", "url": "...", "width": 3024, "height": 4032,
+         "durationSeconds": null,
+         "memory": { "id": "...", "title": "Aarav's first day at school" } }
+     ],
+     "nextCursor": "..."
+   }
+GET /api/v1/media/summary   -> { "total": 412, "photos": 380, "videos": 32 }
+
+Rules
+- Sources: media_assets that belong to a memory, upload complete, not deleted, and whose memory
+  is not deleted. Never avatars (Backend-33), reply media (Backend-26) or capsule-only media.
+- date = captured_at in the user's timezone (users.timezone); if captured_at is missing, created_at.
+- Order: date desc, then captured/created time desc, then id. Keyset cursor on those values.
+- url and thumbnailUrl are short-lived signed URLs, the same way memory detail returns them.
+- Row-level security decides what is visible. No owner id from the request.
+- Scope (D-17): default = every memory the caller can read (own and shared vaults).
+
+Acceptance criteria
+- Paging returns every item exactly once, also when several items share a timestamp.
+- type=video returns only videos; durationSeconds is set for videos.
+- User A never sees user B's media, or media from a vault they were removed from.
+- An avatar uploaded with Backend-33 never appears.
+- 60 items in under 300 ms with 10,000 media assets (EXPLAIN ANALYZE on seed data).
+- Postman examples for both endpoints.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Create two memories (today: 2 photos + 1 video; last month: 1 photo with captured_at last month).
+2. GET /media: 4 items, today's first, each with date, memory and working URLs.
+3. GET /media?type=video: 1 item with durationSeconds.
+4. GET /media?limit=2, then the nextCursor: 4 distinct items over two pages.
+5. Delete the first memory. GET /media: only last month's photo.
+6. Upload a person avatar (Backend-33). GET /media: it is not listed.
+7. As another user: GET /media returns items [].
+8. npm run test:e2e: all green.
+```
+
+**Additional Information**
+
+```text
+Depends on: D-17 (the default applies until answered). Backend-33 (media_assets.purpose) if it merges
+first; otherwise filter on memory_id IS NOT NULL.
+Migration: only if EXPLAIN shows an index is needed, e.g. on media_assets
+(vault_id, coalesce(captured_at, created_at) desc, id). Take slot 11 in §4.
+Files: backend/src/archive/, backend/src/db/schema/archive.ts (media_assets.captured_at).
+[UserStory-12]
+```
+
+---
+
 ### Carried-over stories (from #2611.02)
 
 The tasks under these stories already exist in the portal with their old IDs (BE-02, BE-09, BE-14, BE-16, BE-17, MOB-02). Their cards stay in §5. Move those tickets to MandM-Release-2 in the portal; do not create them again.
 
 ### UserStory-08 · Sign in with a phone number
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-08] User signs in with a phone number and an SMS code` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,auth,otp,sms,carried-over` |
+| Summary                                                            | Assign To      | Priority | Milestone       | Estimate | Tags                                   |
+| ------------------------------------------------------------------ | -------------- | -------- | --------------- | -------- | -------------------------------------- |
+| `[UserStory-08] User signs in with a phone number and an SMS code` | Akshara Peraka | Normal   | MandM-Release-2 | —        | `user-story,auth,otp,sms,carried-over` |
 
 **Description**
 
@@ -2798,9 +2915,9 @@ Today sign-up already stores a mobile number, but there is no phone code and no 
 
 ### UserStory-09 · Prepare for an occasion
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-09] Sender sees what is prepared for an occasion: voice note, card, video, gift` | Omsai | Normal | MandM-Release-2 | — | `user-story,home,calendar,occasions,carried-over,needs-decision` |
+| Summary                                                                                      | Assign To | Priority | Milestone       | Estimate | Tags                                                             |
+| -------------------------------------------------------------------------------------------- | --------- | -------- | --------------- | -------- | ---------------------------------------------------------------- |
+| `[UserStory-09] Sender sees what is prepared for an occasion: voice note, card, video, gift` | Omsai     | Normal   | MandM-Release-2 | —        | `user-story,home,calendar,occasions,carried-over,needs-decision` |
 
 **Description**
 
@@ -2833,9 +2950,9 @@ Blocked by: D-10.
 
 ### UserStory-10 · Public holidays in the calendar
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-10] User sees public holidays in the calendar without adding them` | Omsai | Low | MandM-Release-2 | — | `user-story,calendar,carried-over,needs-decision` |
+| Summary                                                                        | Assign To | Priority | Milestone       | Estimate | Tags                                              |
+| ------------------------------------------------------------------------------ | --------- | -------- | --------------- | -------- | ------------------------------------------------- |
+| `[UserStory-10] User sees public holidays in the calendar without adding them` | Omsai     | Low      | MandM-Release-2 | —        | `user-story,calendar,carried-over,needs-decision` |
 
 **Description**
 
@@ -2869,9 +2986,9 @@ Blocked by: D-11.
 
 ### UserStory-11 · Search stays fast with a large archive
 
-| Summary | Assign To | Priority | Milestone | Estimate | Tags |
-| --- | --- | --- | --- | --- | --- |
-| `[UserStory-11] Search returns results in under a second with 10,000+ memories` | Omsai | Normal | MandM-Release-2 | — | `user-story,search,performance,carried-over` |
+| Summary                                                                         | Assign To | Priority | Milestone       | Estimate | Tags                                         |
+| ------------------------------------------------------------------------------- | --------- | -------- | --------------- | -------- | -------------------------------------------- |
+| `[UserStory-11] Search returns results in under a second with 10,000+ memories` | Omsai     | Normal   | MandM-Release-2 | —        | `user-story,search,performance,carried-over` |
 
 **Description**
 
@@ -2910,9 +3027,9 @@ Needs the database reviewer.
 
 #### Mobile-12 · Replies on capsule detail
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Mobile-12] Capsule detail: list the replies recipients sent` | — | High | 08:00 | `mobile,capsules,replies` |
+| Summary                                                        | Assign To | Priority | Estimate | Tags                      |
+| -------------------------------------------------------------- | --------- | -------- | -------- | ------------------------- |
+| `[Mobile-12] Capsule detail: list the replies recipients sent` | —         | High     | 08:00    | `mobile,capsules,replies` |
 
 **Description**
 
@@ -2954,9 +3071,9 @@ Depends on: Backend-25 (contract), Backend-26 for media replies (text replies wo
 
 #### Mobile-13 · Change the unlock date on a sealed capsule
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Mobile-13] Allow editing the unlock date while a sealed capsule is still editable` | — | High | 04:00 | `mobile,capsules` |
+| Summary                                                                              | Assign To | Priority | Estimate | Tags              |
+| ------------------------------------------------------------------------------------ | --------- | -------- | -------- | ----------------- |
+| `[Mobile-13] Allow editing the unlock date while a sealed capsule is still editable` | —         | High     | 04:00    | `mobile,capsules` |
 
 **Description**
 
@@ -3000,9 +3117,9 @@ app/src/test/.../CapsuleEditTest.kt.
 
 #### Mobile-14 · Received tab and received capsule viewer
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Mobile-14] Received capsules: list, open with photos/videos/audio, reply` | — | Normal | 16:00 | `mobile,capsules,recipient,media` |
+| Summary                                                                     | Assign To | Priority | Estimate | Tags                              |
+| --------------------------------------------------------------------------- | --------- | -------- | -------- | --------------------------------- |
+| `[Mobile-14] Received capsules: list, open with photos/videos/audio, reply` | —         | Normal   | 16:00    | `mobile,capsules,recipient,media` |
 
 **Description**
 
@@ -3050,9 +3167,9 @@ Needs a design for the Received list and the viewer.
 
 #### Mobile-15 · Open the email link in the app (Android App Links)
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Mobile-15] App Links: https://<domain>/open/{token} opens the capsule in the app` | — | Normal | 06:00 | `mobile,capsules,recipient,deeplink` |
+| Summary                                                                             | Assign To | Priority | Estimate | Tags                                 |
+| ----------------------------------------------------------------------------------- | --------- | -------- | -------- | ------------------------------------ |
+| `[Mobile-15] App Links: https://<domain>/open/{token} opens the capsule in the app` | —         | Normal   | 06:00    | `mobile,capsules,recipient,deeplink` |
 
 **Description**
 
@@ -3100,9 +3217,9 @@ name and release signing SHA-256 (add it with Backend-24). Needs release signing
 
 #### Mobile-16 · Push notifications (FCM)
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Mobile-16] Push: register the device with FCM and open the right screen on tap` | — | Normal | 10:00 | `mobile,push,notifications` |
+| Summary                                                                           | Assign To | Priority | Estimate | Tags                        |
+| --------------------------------------------------------------------------------- | --------- | -------- | -------- | --------------------------- |
+| `[Mobile-16] Push: register the device with FCM and open the right screen on tap` | —         | Normal   | 10:00    | `mobile,push,notifications` |
 
 **Description**
 
@@ -3148,9 +3265,9 @@ Needs: the Firebase project (shared with the backend's FCM key).
 
 #### Mobile-17 · Capsule cover photo on Home, Calendar and the capsule list
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Mobile-17] Show capsule covers; let the sender pick the cover` | — | Normal | 06:00 | `mobile,capsules,home,calendar` |
+| Summary                                                          | Assign To | Priority | Estimate | Tags                            |
+| ---------------------------------------------------------------- | --------- | -------- | -------- | ------------------------------- |
+| `[Mobile-17] Show capsule covers; let the sender pick the cover` | —         | Normal   | 06:00    | `mobile,capsules,home,calendar` |
 
 **Description**
 
@@ -3187,9 +3304,9 @@ Depends on: Backend-32.
 
 #### Mobile-18 · Person photo from the camera or gallery
 
-| Summary | Assign To | Priority | Estimate | Tags |
-| --- | --- | --- | --- | --- |
-| `[Mobile-18] Person form: pick or take a profile photo and upload it` | — | Normal | 06:00 | `mobile,people,media` |
+| Summary                                                               | Assign To | Priority | Estimate | Tags                  |
+| --------------------------------------------------------------------- | --------- | -------- | -------- | --------------------- |
+| `[Mobile-18] Person form: pick or take a profile photo and upload it` | —         | Normal   | 06:00    | `mobile,people,media` |
 
 **Description**
 
@@ -3227,14 +3344,66 @@ Depends on: Backend-33.
 
 ---
 
+#### Mobile-19 · Me → Media Hub: photos and videos by date
+
+| Summary                                                                                              | Assign To | Priority | Estimate | Tags                   |
+| ---------------------------------------------------------------------------------------------------- | --------- | -------- | -------- | ---------------------- |
+| `[Mobile-19] Me page: Media Hub row below Change username, date-grouped photo/video grid and viewer` | —         | Normal   | 12:00    | `mobile,media,profile` |
+
+**Description**
+
+```text
+Story: UserStory-12.
+
+Behaviour
+1. Me page (feature/profile/ui/MeScreen.kt): add a "Media Hub" row directly below "Change username",
+   with a photo icon and the total count from GET /media/summary (e.g. "412").
+2. Media Hub screen: a 3-column grid from GET /media, grouped under sticky date headers, newest first.
+   Header text: "Today", "Yesterday", then "Fri, 6 Dec 2026" (dates come from the item's "date" field;
+   do not recalculate them on the phone).
+3. Filter chips: All · Photos · Videos (type=all|photo|video).
+4. Infinite scroll with nextCursor; thumbnails cached; a placeholder while loading.
+5. Video tiles show a play badge and the duration (mm:ss).
+6. Tap a tile: full-screen viewer with swipe between items (photo zoom, video playback),
+   and a "Go to memory" action that opens the memory detail.
+7. Empty state: "Photos and videos you add to memories will appear here" with an "Add a memory" button.
+8. Pull to refresh. On a signed URL that has expired, reload that page of items once and retry.
+9. Strings in strings_profile.xml (or a new strings_media.xml).
+
+Acceptance criteria
+- The row sits directly below Change username on the Me page.
+- Items are grouped by date, newest first, with no item shown twice while scrolling.
+- Filters, viewer, "Go to memory" and the empty state work as described.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Open Me: "Media Hub" is directly below "Change username", with a count.
+2. Open it: today's photos and videos under "Today", older ones under their dates.
+3. Tap Videos: only videos. Tap one: it plays full screen.
+4. Swipe in the viewer to the next item; tap "Go to memory": the right memory opens.
+5. A new account: the empty state shows, and "Add a memory" opens the memory composer.
+6. Scroll a long list (100+ items): no duplicates, no blank tiles after loading.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-34 contract (build against the Postman examples first).
+[UserStory-12]
+```
+
+---
+
 #### Mobile work for the carried-over stories
 
-| Story | Mobile task | Note |
-| --- | --- | --- |
-| UserStory-08 phone sign-in | **Mobile-02** (existing card in §5) | Still blocked by D-3 and the Backend-02 contract. Move it to this milestone. |
-| UserStory-09 occasion preparation | card to be written | Waits for D-10; the chips and buttons cannot be designed until the model exists. |
-| UserStory-10 holidays | none | Calendar already shows `holiday` items; no app change expected. |
-| UserStory-11 search speed | none | Same API, faster. |
+| Story                             | Mobile task                         | Note                                                                             |
+| --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------- |
+| UserStory-08 phone sign-in        | **Mobile-02** (existing card in §5) | Still blocked by D-3 and the Backend-02 contract. Move it to this milestone.     |
+| UserStory-09 occasion preparation | card to be written                  | Waits for D-10; the chips and buttons cannot be designed until the model exists. |
+| UserStory-10 holidays             | none                                | Calendar already shows `holiday` items; no app change expected.                  |
+| UserStory-11 search speed         | none                                | Same API, faster.                                                                |
 
 ---
 
@@ -3282,43 +3451,43 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 
 > **Open backend work for the next release** (BE-02, BE-09, BE-14, BE-16, BE-17 carried over, plus new Backend-22 to Backend-33) is tracked in [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks) with its own status board. BE-08 (`3b7cc15`) and BE-15 (`e4df80b`) were found merged on 2026-12-03.
 
-| Ticket | Title                                      | Owner   | Priority | Estimate | Status     | Blocked by              |
-| ------ | ------------------------------------------ | ------- | -------- | -------: | ---------- | ----------------------- |
+| Ticket | Title                                      | Owner   | Priority | Estimate | Status        | Blocked by            |
+| ------ | ------------------------------------------ | ------- | -------- | -------: | ------------- | --------------------- |
 | BE-01  | Access + refresh tokens, 7-day idle        | Akshara | High     |    16:00 | ✅ done 11-13 | —                     |
 | BE-05  | App version API                            | Akshara | High     |    08:00 | ✅ done 11-14 | —                     |
 | BE-03  | Auto-generated username                    | Akshara | High     |    10:00 | ✅ done 11-15 | —                     |
 | BE-06  | Upcoming moments                           | Akshara | Normal   |    10:00 | ✅ done 11-16 | —                     |
 | BE-04  | People (members) API                       | Akshara | High     |    14:00 | ✅ done 11-17 | —                     |
 | BE-10  | Events API                                 | Akshara | High     |    08:00 | ✅ done 11-17 | —                     |
-| BE-02  | OTP email / phone via `.env`               | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                     |
-| BE-09  | SMS provider integration                   | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, BE-02              |
+| BE-02  | OTP email / phone via `.env`               | Akshara | Normal   |    14:00 | ⛔ blocked    | D-3                   |
+| BE-09  | SMS provider integration                   | Akshara | Normal   |    08:00 | ⛔ blocked    | D-4, BE-02            |
 | BE-08  | Admin users & sessions API                 | Akshara | Normal   |    08:00 | ✅ done 11-18 | —                     |
 | BE-07  | Search (people, memories, dates)           | Subbu   | Normal   |    12:00 | ✅ done 11-17 | —                     |
 | BE-11  | Calendar API                               | Subbu   | High     |    12:00 | ✅ done 11-17 | —                     |
 | BE-12  | Notification centre API                    | Subbu   | High     |    08:00 | ✅ done 11-17 | —                     |
 | BE-13  | Nickname, location, counts, avatar         | Subbu   | High     |    06:00 | ✅ done 11-17 | —                     |
 | BE-15  | Notification producers (worker)            | Omsai   | High     |    16:00 | ✅ done 12-01 | —                     |
-| BE-17  | Fast memory search at scale                | Omsai   | Normal   |    12:00 | todo       | DB review               |
-| BE-14  | Occasion preparation                       | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                    |
-| BE-16  | Built-in holidays                          | Omsai   | Low      |    08:00 | ⛔ blocked | D-11                    |
-| BE-18  | Trusted people (Release 3)                 | —       | Low      |    16:00 | later      | Release 3 spec          |
-| BE-19  | Family video clips (Release 2)             | —       | Low      |    20:00 | later      | Release 2 spec, D-10    |
-| BE-20  | Wishlist and gifts (Release 3)             | —       | Low      |    16:00 | later      | D-10                    |
-| BE-21  | AI Helper (Release 2)                      | —       | Low      |    20:00 | later      | Release 2 spec          |
-| MOB-01 | Version check / force update               | saig    | High     |    06:00 | todo       | — (BE-05 live)          |
-| MOB-02 | Sign-in and OTP screens                    | saig    | High     |    12:00 | ⛔ blocked | D-3, BE-02 contract     |
-| MOB-07 | Token storage, refresh, idle logout        | saig    | High     |    10:00 | todo       | — (BE-01 live)          |
-| MOB-03 | Profile username                           | saig    | Normal   |    06:00 | todo       | — (BE-03 live)          |
-| MOB-04 | People screens                             | saib    | High     |    16:00 | todo       | — (BE-04 live)          |
-| MOB-08 | Capsule person picker + milestone birthday | saib    | High     |    06:00 | todo       | MOB-04                  |
-| MOB-05 | Home upcoming moments                      | saib    | Normal   |    12:00 | todo       | — (BE-06, BE-13 live)   |
-| MOB-06 | Search screen                              | saib    | Normal   |    12:00 | todo       | — (BE-07 live)          |
-| MOB-11 | Calendar list view                         | saib    | Normal   |    08:00 | todo       | — (BE-11 live)          |
-| MOB-09 | Calendar month, year, Jump to              | saig    | High     |    16:00 | todo       | — (BE-11 live)          |
-| MOB-10 | Notifications screen and bell              | saig    | Normal   |    10:00 | todo       | — (BE-12 live)          |
-| ADM-01 | App versions page                          | Naveen  | High     |    08:00 | todo       | — (BE-05 live)          |
-| ADM-02 | Users & sessions pages                     | Naveen  | Normal   |    12:00 | todo       | BE-08 contract          |
-| ADM-03 | Sign-in settings (read-only)               | Naveen  | Low      |    02:00 | todo       | BE-02 contract          |
+| BE-17  | Fast memory search at scale                | Omsai   | Normal   |    12:00 | todo          | DB review             |
+| BE-14  | Occasion preparation                       | Omsai   | Normal   |    16:00 | ⛔ blocked    | D-10                  |
+| BE-16  | Built-in holidays                          | Omsai   | Low      |    08:00 | ⛔ blocked    | D-11                  |
+| BE-18  | Trusted people (Release 3)                 | —       | Low      |    16:00 | later         | Release 3 spec        |
+| BE-19  | Family video clips (Release 2)             | —       | Low      |    20:00 | later         | Release 2 spec, D-10  |
+| BE-20  | Wishlist and gifts (Release 3)             | —       | Low      |    16:00 | later         | D-10                  |
+| BE-21  | AI Helper (Release 2)                      | —       | Low      |    20:00 | later         | Release 2 spec        |
+| MOB-01 | Version check / force update               | saig    | High     |    06:00 | todo          | — (BE-05 live)        |
+| MOB-02 | Sign-in and OTP screens                    | saig    | High     |    12:00 | ⛔ blocked    | D-3, BE-02 contract   |
+| MOB-07 | Token storage, refresh, idle logout        | saig    | High     |    10:00 | todo          | — (BE-01 live)        |
+| MOB-03 | Profile username                           | saig    | Normal   |    06:00 | todo          | — (BE-03 live)        |
+| MOB-04 | People screens                             | saib    | High     |    16:00 | todo          | — (BE-04 live)        |
+| MOB-08 | Capsule person picker + milestone birthday | saib    | High     |    06:00 | todo          | MOB-04                |
+| MOB-05 | Home upcoming moments                      | saib    | Normal   |    12:00 | todo          | — (BE-06, BE-13 live) |
+| MOB-06 | Search screen                              | saib    | Normal   |    12:00 | todo          | — (BE-07 live)        |
+| MOB-11 | Calendar list view                         | saib    | Normal   |    08:00 | todo          | — (BE-11 live)        |
+| MOB-09 | Calendar month, year, Jump to              | saig    | High     |    16:00 | todo          | — (BE-11 live)        |
+| MOB-10 | Notifications screen and bell              | saig    | Normal   |    10:00 | todo          | — (BE-12 live)        |
+| ADM-01 | App versions page                          | Naveen  | High     |    08:00 | todo          | — (BE-05 live)        |
+| ADM-02 | Users & sessions pages                     | Naveen  | Normal   |    12:00 | todo          | BE-08 contract        |
+| ADM-03 | Sign-in settings (read-only)               | Naveen  | Low      |    02:00 | todo          | BE-02 contract        |
 
 **Backend progress:** 10 of 21 tickets done (104:00 estimated hours): Akshara 6, Subbu 4. **Left for Release 1:** Akshara 30:00 (BE-02, BE-09, BE-08) · Omsai 52:00 (BE-15, BE-17 ready; BE-14, BE-16 blocked). BE-18 to BE-21 belong to Releases 2 and 3 and have no owner. **Mobile and admin:** nothing started in this doc yet. saig 60:00 · saib 54:00 · Naveen 22:00. If D-9 = separate codebases, saig and saib each carry all MOB tickets (114:00 each).
 **Screen coverage:** see [SCREEN_API_MAP.md](SCREEN_API_MAP.md). 34 of 49 interactions in the 2026-11-17 designs are API-backed.
@@ -3334,17 +3503,18 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 
 ## 9. Changelog
 
-| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-13 | Document created. The 7 requirements were checked against the code (§2). Tasks BE-01…08, MOB-01…06 and ADM-01…03 were written, decisions D-1…D-9 were opened, and the AI agent plan was added (§6).                                                                                                                                                                                                                                                                                                            |
-| 2026-11-13 | Every task rewritten as a ticket matching the ticket form's fields (Summary, Description, Assign To, Priority, Steps To Reproduce = how to test, Additional Information, Tags, Estimate). Milestone #2611.02 added. Estimates added (max 23:45 per ticket). To fit, BE-02 was split (SMS sending moved to new **BE-09**), MOB-02 was split (token handling moved to new **MOB-07**), and MOB-04 was split (capsule picker moved to new **MOB-08**). BE-03 unblocked for generation (D-5 only affects editing). |
-| 2026-11-15 | Pricing finalized for client approval (`Docs/client/MandM-Storage-and-AI-Plans.pptx`, blueprint §17.2 items 7–10). Premium 100 GB India / 150 GB US-EU (₹399 · ₹3,999/yr), Family 5 seats 200/300 GB pooled, +100 GB add-on, lapse policy (30-day read-only grace → Free 10 GB → sealed capsules kept first → rest deleted), Magic Lite / Plus AI credits. No ticket in milestone #2611.02 changes. Older phase docs (TASK-085, TASK-087, TASK-101, MOD-08-03, MOD-11-04) were updated to match. The lapse clean-up job and AI credit billing still need tickets when billing work is scheduled. |
-| 2026-11-16 | Commercial model re-run on the finalized plans with in-app billing (15% App Store / Google Play fee): break-even 483,000 users, month 32, ~$610K capital, 46% gross margin. Old-plan history removed from the blueprint, client docs, decks and the architecture artifact. Payments are in-app through the stores; the billing tickets, when written, should build on that. |
-| 2026-11-17 | Status brought up to date with `main`. **Done, all by Akshara:** BE-01 (`5b465bd`), BE-05 (`b2d7051`), BE-03 (`3a94f46`), BE-06 (`cb4256f`), BE-04 (`f2b3fd8`). BE-04, BE-05 and BE-06 were reassigned from Omsai to Akshara Peraka. New ticket **BE-10 Events API** added for work done in `f2b3fd8` that had no ticket. Decisions D-1 (rolling), D-2 (opaque), D-5 (yes, 14 days) and D-8 (default) are now marked as decided by what was built. Migrations 0018–0022 are recorded in §4. Mobile and admin tickets that waited on those APIs are now `todo`. The Postman location now points at the YAML collection in `Docs/development/Moments & Memories/`. |
-| 2026-11-17 | **Mobile designs received:** Home, Notifications, Search, Calendar (Month, Jump to, List). Audited screen by screen in the new [SCREEN_API_MAP.md](SCREEN_API_MAP.md). **Built:** BE-07 Search (people, memories, dates; no chats), **BE-11** Calendar, **BE-12** Notification centre, **BE-13** nickname / location / memoryCount / avatar / week count, with migration `0023`. 40 new e2e cases; 414 of 414 pass. Found and fixed PostgreSQL JIT adding ~3 s to the calendar and upcoming queries. **New open tickets:** BE-14 occasion preparation, BE-15 notification producers, BE-16 holidays, BE-17 search speed, BE-18 to BE-21 (later releases), MOB-09 to MOB-11. MOB-04, MOB-05 and MOB-06 updated for the designs. Decisions: D-6 settled, D-7 settled for search (Chats tab still open), D-10 to D-14 opened. Omsai now owns BE-14 to BE-17. |
-| 2026-12-03 | **Capsule delivery to the recipient.** Code review found that a sealed capsule reaches nobody: the delivery gateway only logs the link in development and refuses in production, `OPEN_LINK_BASE_URL` is unset with no page behind it, and `app_open_capsule` returns no media. New tickets for Akshara Peraka: **Backend-22** open link returns media with signed URLs (migration slot 6), **Backend-23** delivery email through MailService (Resend) + `OPEN_LINK_BASE_URL`, **Backend-24** public "open capsule" page with a reply box. New decision **D-15** (where the page is hosted). Not ticketed yet: SMS/WhatsApp delivery, Android app links for `/open/{token}`, a sender-side replies list, media in replies. |
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-13 | Document created. The 7 requirements were checked against the code (§2). Tasks BE-01…08, MOB-01…06 and ADM-01…03 were written, decisions D-1…D-9 were opened, and the AI agent plan was added (§6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 2026-11-13 | Every task rewritten as a ticket matching the ticket form's fields (Summary, Description, Assign To, Priority, Steps To Reproduce = how to test, Additional Information, Tags, Estimate). Milestone #2611.02 added. Estimates added (max 23:45 per ticket). To fit, BE-02 was split (SMS sending moved to new **BE-09**), MOB-02 was split (token handling moved to new **MOB-07**), and MOB-04 was split (capsule picker moved to new **MOB-08**). BE-03 unblocked for generation (D-5 only affects editing).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 2026-11-15 | Pricing finalized for client approval (`Docs/client/MandM-Storage-and-AI-Plans.pptx`, blueprint §17.2 items 7–10). Premium 100 GB India / 150 GB US-EU (₹399 · ₹3,999/yr), Family 5 seats 200/300 GB pooled, +100 GB add-on, lapse policy (30-day read-only grace → Free 10 GB → sealed capsules kept first → rest deleted), Magic Lite / Plus AI credits. No ticket in milestone #2611.02 changes. Older phase docs (TASK-085, TASK-087, TASK-101, MOD-08-03, MOD-11-04) were updated to match. The lapse clean-up job and AI credit billing still need tickets when billing work is scheduled.                                                                                                                                                                                                                                                                                                                                                                      |
+| 2026-11-16 | Commercial model re-run on the finalized plans with in-app billing (15% App Store / Google Play fee): break-even 483,000 users, month 32, ~$610K capital, 46% gross margin. Old-plan history removed from the blueprint, client docs, decks and the architecture artifact. Payments are in-app through the stores; the billing tickets, when written, should build on that.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 2026-11-17 | Status brought up to date with `main`. **Done, all by Akshara:** BE-01 (`5b465bd`), BE-05 (`b2d7051`), BE-03 (`3a94f46`), BE-06 (`cb4256f`), BE-04 (`f2b3fd8`). BE-04, BE-05 and BE-06 were reassigned from Omsai to Akshara Peraka. New ticket **BE-10 Events API** added for work done in `f2b3fd8` that had no ticket. Decisions D-1 (rolling), D-2 (opaque), D-5 (yes, 14 days) and D-8 (default) are now marked as decided by what was built. Migrations 0018–0022 are recorded in §4. Mobile and admin tickets that waited on those APIs are now `todo`. The Postman location now points at the YAML collection in `Docs/development/Moments & Memories/`.                                                                                                                                                                                                                                                                                                      |
+| 2026-11-17 | **Mobile designs received:** Home, Notifications, Search, Calendar (Month, Jump to, List). Audited screen by screen in the new [SCREEN_API_MAP.md](SCREEN_API_MAP.md). **Built:** BE-07 Search (people, memories, dates; no chats), **BE-11** Calendar, **BE-12** Notification centre, **BE-13** nickname / location / memoryCount / avatar / week count, with migration `0023`. 40 new e2e cases; 414 of 414 pass. Found and fixed PostgreSQL JIT adding ~3 s to the calendar and upcoming queries. **New open tickets:** BE-14 occasion preparation, BE-15 notification producers, BE-16 holidays, BE-17 search speed, BE-18 to BE-21 (later releases), MOB-09 to MOB-11. MOB-04, MOB-05 and MOB-06 updated for the designs. Decisions: D-6 settled, D-7 settled for search (Chats tab still open), D-10 to D-14 opened. Omsai now owns BE-14 to BE-17.                                                                                                             |
+| 2026-12-03 | **Capsule delivery to the recipient.** Code review found that a sealed capsule reaches nobody: the delivery gateway only logs the link in development and refuses in production, `OPEN_LINK_BASE_URL` is unset with no page behind it, and `app_open_capsule` returns no media. New tickets for Akshara Peraka: **Backend-22** open link returns media with signed URLs (migration slot 6), **Backend-23** delivery email through MailService (Resend) + `OPEN_LINK_BASE_URL`, **Backend-24** public "open capsule" page with a reply box. New decision **D-15** (where the page is hosted). Not ticketed yet: SMS/WhatsApp delivery, Android app links for `/open/{token}`, a sender-side replies list, media in replies.                                                                                                                                                                                                                                            |
 | 2026-12-03 | **Next milestone planned as user stories.** New [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks): stories UserStory-01 to UserStory-11 with every open backend task under them. Backend-22 to Backend-24 moved there from §5. **New backend tasks:** Backend-25 sender's replies list, Backend-26 media in replies, Backend-27 reschedule delivery when the date changes after sealing (a bug: `capsule_freeze()` allows the edit but `scheduled_jobs.run_at` is not moved), Backend-28 SMS/WhatsApp delivery, Backend-29 SES fallback, Backend-30 received capsules for signed-in recipients, Backend-31 push to recipients, Backend-32 capsule cover photo, Backend-33 direct avatar upload. Carried over: BE-02, BE-09, BE-14, BE-16, BE-17. New decision **D-16**. Migration slots 7 to 10 reserved. Status corrected: BE-08 done (`3b7cc15`, 2026-11-18) and BE-15 done (`e4df80b`, 2026-12-01). Mobile task cards were added in the next entry. |
-| 2026-12-03 | Milestone named **MandM-Release-2** (number not assigned yet); §5b renamed to match. **Backend-25 to Backend-33 assigned to Akshara Peraka** (with Backend-22 to Backend-24, all new backend work is hers), along with migration slots 7 to 10. **Backend-31** now also covers device registration (`POST /me/devices`): the `devices` table exists but no endpoint does, so no app could register for push. Estimate 08:00 → 10:00. **New mobile tasks Mobile-12 to Mobile-18** for the stories: replies on capsule detail, editing the date on a sealed capsule, Received tab and viewer, App Links for `/open/{token}`, FCM push, capsule covers, person photo upload. MOB-02 is carried into the milestone for UserStory-08. Mobile owners not yet assigned. |
-| 2026-12-03 | MandM-Release-2 has milestone number **#2612.01**. **User stories rewritten as full ticket cards** matching the portal's story form (Summary, Description, Assign To, Priority, Milestone, Steps To Reproduce, Additional Information, Tags, Estimate left empty, Task Type User Story). Story owners: Akshara Peraka for UserStory-01 to UserStory-08, Omsai for UserStory-09 to UserStory-11. **Renamed in this milestone:** US- → UserStory-, BE- → Backend-, MOB- → Mobile-. The new IDs are renamed everywhere in this file. Tickets from #2611.02 keep their old IDs, and carried-over ones are shown as e.g. Backend-02 (was BE-02). |
-| 2026-12-03 | **Naming rule for task IDs.** New tasks use full names: `Backend-`, `Mobile-`, `Admin-`, `UserStory-`. Existing IDs are not renamed in code, commits, migrations or portal tickets; a mapping line at the top of this file (BE-xx = Backend-xx, MOB-xx = Mobile-xx, ADM-xx = Admin-xx) covers them. §1 "Other rules" updated to match. |
-| 2026-12-03 | **Backend-23 updated for ZeptoMail.** Email is already sent through ZeptoMail over SMTP (`smtp.zeptomail.in`), so the task no longer sets up Resend: it wires capsule delivery into the existing MailService, records the provider as `zeptomail`, and sets `OPEN_LINK_BASE_URL`. Estimate 10:00 → 08:00; blocker "Resend domain" removed. UserStory-01 total 34:00 → 32:00, backend total 172:00 → 170:00. UserStory-04 and Backend-29 now describe SES as the fallback when ZeptoMail fails. |
+| 2026-12-03 | Milestone named **MandM-Release-2** (number not assigned yet); §5b renamed to match. **Backend-25 to Backend-33 assigned to Akshara Peraka** (with Backend-22 to Backend-24, all new backend work is hers), along with migration slots 7 to 10. **Backend-31** now also covers device registration (`POST /me/devices`): the `devices` table exists but no endpoint does, so no app could register for push. Estimate 08:00 → 10:00. **New mobile tasks Mobile-12 to Mobile-18** for the stories: replies on capsule detail, editing the date on a sealed capsule, Received tab and viewer, App Links for `/open/{token}`, FCM push, capsule covers, person photo upload. MOB-02 is carried into the milestone for UserStory-08. Mobile owners not yet assigned.                                                                                                                                                                                                      |
+| 2026-12-03 | MandM-Release-2 has milestone number **#2612.01**. **User stories rewritten as full ticket cards** matching the portal's story form (Summary, Description, Assign To, Priority, Milestone, Steps To Reproduce, Additional Information, Tags, Estimate left empty, Task Type User Story). Story owners: Akshara Peraka for UserStory-01 to UserStory-08, Omsai for UserStory-09 to UserStory-11. **Renamed in this milestone:** US- → UserStory-, BE- → Backend-, MOB- → Mobile-. The new IDs are renamed everywhere in this file. Tickets from #2611.02 keep their old IDs, and carried-over ones are shown as e.g. Backend-02 (was BE-02).                                                                                                                                                                                                                                                                                                                           |
+| 2026-12-03 | **Naming rule for task IDs.** New tasks use full names: `Backend-`, `Mobile-`, `Admin-`, `UserStory-`. Existing IDs are not renamed in code, commits, migrations or portal tickets; a mapping line at the top of this file (BE-xx = Backend-xx, MOB-xx = Mobile-xx, ADM-xx = Admin-xx) covers them. §1 "Other rules" updated to match.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 2026-12-03 | **Backend-23 updated for ZeptoMail.** Email is already sent through ZeptoMail over SMTP (`smtp.zeptomail.in`), so the task no longer sets up Resend: it wires capsule delivery into the existing MailService, records the provider as `zeptomail`, and sets `OPEN_LINK_BASE_URL`. Estimate 10:00 → 08:00; blocker "Resend domain" removed. UserStory-01 total 34:00 → 32:00, backend total 172:00 → 170:00. UserStory-04 and Backend-29 now describe SES as the fallback when ZeptoMail fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 2026-12-11 | **Media Hub.** New story **UserStory-12**: every photo and video shared through memories is kept in one place, grouped by date, reached from a new **Media Hub** row on the Me page directly below "Change username". New tasks **Backend-34** Media Hub API (`GET /media`, `GET /media/summary`; 10:00, Akshara Peraka) and **Mobile-19** Me → Media Hub screen and viewer (12:00, owner not yet assigned). New decision **D-17** (only my uploads, or everything I can see; view-only or delete too). Migration slot 11 reserved for an index, only if needed. Backend total 170:00 → 180:00, mobile total 68:00 → 80:00.                                                                                                                                                                                                                                                                                                                                           |

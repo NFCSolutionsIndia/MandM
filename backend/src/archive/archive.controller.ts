@@ -17,11 +17,14 @@ import {
   createMemorySchema,
   listMemoriesSchema,
   startUploadSchema,
+  mediaHubQuerySchema,
   type CreateMemoryDto,
   type ListMemoriesDto,
+  type MediaHubQueryDto,
   type StartUploadDto,
 } from './archive.dto.js';
 import { ArchiveService } from './archive.service.js';
+import { MediaHubService } from './media-hub.service.js';
 
 const completeUploadSchema = z.object({
   kind: z.enum(MEDIA_KIND),
@@ -99,5 +102,27 @@ export class ArchiveController {
   @Get('media/:assetId/url')
   async mediaUrl(@Param('assetId', ParseUUIDPipe) assetId: string) {
     return this.archive.mediaUrl(assetId);
+  }
+}
+
+/**
+ * The Media Hub (Backend-34): every photo and video in memories the caller
+ * can read, newest first, for the app to group by date.
+ *
+ *   GET /media?type=all|photo|video&cursor=&limit=   (60 by default, at most 120)
+ *   GET /media/summary                               → { total, photos, videos }
+ */
+@Controller('media')
+export class MediaHubController {
+  constructor(private readonly hub: MediaHubService) {}
+
+  @Get()
+  async list(@Query(new ZodValidationPipe(mediaHubQuerySchema)) query: MediaHubQueryDto) {
+    return this.hub.list(query);
+  }
+
+  @Get('summary')
+  async summary() {
+    return this.hub.summary();
   }
 }
