@@ -97,6 +97,7 @@ Tickets marked **⛔ blocked** in §7 are waiting on these. Each one has a recom
 | **D-15** | Where is the recipient's **"open capsule" page** hosted, and on which public domain (this becomes `OPEN_LINK_BASE_URL`)?                                                                            | A public route in the existing Next.js app (`admin/`) that needs no sign-in, on its own public domain (not the admin domain), e.g. `https://<domain>/open/{token}`.                                                                                                                                       | Backend-23, Backend-24 |
 | **D-16** | How is a capsule **recipient matched to a user account**, so it appears in their app?                                                                                                               | A verified email or phone that equals the recipient's, or the user opens the link while signed in and confirms "save to my account". Never before delivery.                                                                                                                                               | Backend-30, Backend-31 |
 | **D-17** | **Media Hub**: does it show only the photos and videos **I uploaded**, or everything in memories **I can see** (including shared family vaults)? Can a user download or delete from Media Hub?      | Everything in memories I can see (row-level security decides). View only in this release; delete stays on the memory.                                                                                                                                                                                     | Backend-34, Mobile-19  |
+| **D-18** | **Chats** (closes the open half of D-7): who can I chat with: only people in my family vaults, or any MandM user whose phone/email I have? 1-to-1 only, or groups too? End-to-end encrypted (like WhatsApp, server cannot read messages) or encrypted in transit and at rest only? Can a message be deleted for everyone, and for how long? | Family members who share a vault with me, plus any MandM user I invite by verified email/phone. 1-to-1 and groups (up to 50). Encrypted in transit and at rest, not end-to-end (E2E would rule out search, backup restore and moderation, and adds ~3 weeks). Delete for everyone within 1 hour. | Backend-36…38, Mobile-21…23 |
 
 ---
 
@@ -139,6 +140,7 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 10a  | `app_register_device()` (token moves to the signed-in user) + `app_forget_device()` for the worker                       | Akshara         | Backend-31    | `0032_register_device`, not yet merged (after 0031). Functions only. Needs the database reviewer                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 11   | Media Hub index on `media_assets`, only if `EXPLAIN` shows one is needed                                                 | Akshara         | Backend-34    | not used so far. The page query starts from the caller's live vaults (`vault_members`, `revoked_at IS NULL`) through the existing `ix_media_vault`, then sorts the top 61; `test/media-hub.e2e-spec.ts` seeds 10,000 assets, prints `EXPLAIN (ANALYZE, BUFFERS)` and fails over 300 ms. Claim this slot only if that test or production `EXPLAIN` shows a sort over too many rows: then an index on `media_assets (vault_id, COALESCE(captured_at, created_at) DESC, id DESC) WHERE purpose = 'memory' AND deleted_at IS NULL` |
 | 12   | `app_received_media()`: photos and videos in capsules delivered to the caller                                            | Akshara         | Backend-35    | `0035_media_hub_capsules`, not yet merged (after 0034). Function only (SECURITY DEFINER keyed on the session user, like 0031/0033): linked recipient, delivered/opened capsules, memory media not deleted, one row per file. No table, column or policy change. Needs the database reviewer |
+| 13   | Chats: `conversations`, `conversation_members`, `messages`, `message_receipts` with RLS by membership; `media_assets.purpose` gains `chat` | Akshara         | Backend-36    | reserved; next free number after 0035. Needs the database reviewer (new tables and policies) |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
@@ -1790,6 +1792,7 @@ All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Perak
 | **UserStory-06** Capsule cover photo on Home and Calendar                    | Sender        | Backend-32                         | Mobile-17                       | —                      |
 | **UserStory-07** Add a person's photo straight from the camera or gallery    | Sender        | Backend-33                         | Mobile-18                       | —                      |
 | **UserStory-12** Media Hub: every photo and video from my memories, by date  | Everyone      | Backend-34, Backend-35             | Mobile-19, Mobile-20            | D-17 (default applies) |
+| **UserStory-13** Chats: message family like on WhatsApp                      | Everyone      | Backend-36, Backend-37, Backend-38 | Mobile-21, Mobile-22, Mobile-23 | D-18                   |
 | **UserStory-08** Sign in with a phone number _(carried from #2611.02)_       | Everyone      | Backend-02, Backend-09             | Mobile-02 (phone part)          | D-3, D-4               |
 | **UserStory-09** Prepare for an occasion _(carried)_                         | Sender        | Backend-14                         | card after D-10                 | D-10                   |
 | **UserStory-10** Public holidays in the calendar _(carried)_                 | Everyone      | Backend-16                         | none                            | D-11                   |
@@ -1815,6 +1818,9 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-33 | UserStory-07 | Direct upload for a person's profile photo              | Akshara | Normal   |    08:00 | todo       | —                                     |
 | Backend-34 | UserStory-12 | Media Hub API (photos and videos by date)               | Akshara | Normal   |    10:00 | todo       | — (D-17 default)                      |
 | Backend-35 | UserStory-12 | Media Hub: Received and Sent (capsule photos/videos)    | Akshara | Normal   |    08:00 | todo       | Backend-34, Backend-30                |
+| Backend-36 | UserStory-13 | Chats: data model + REST API (1-to-1 and groups)        | Akshara | Normal   |    16:00 | ⛔ blocked | D-18                                  |
+| Backend-37 | UserStory-13 | Chats: real-time (WebSocket), ticks, typing, online     | Akshara | Normal   |    14:00 | ⛔ blocked | Backend-36, Redis on the server       |
+| Backend-38 | UserStory-13 | Chats: photos, videos, voice notes + push               | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-36, Backend-31                |
 | Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
 | Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
 | Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
@@ -1829,10 +1835,13 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-18  | UserStory-07 | Person photo upload                                     | —       | Normal   |    06:00 | todo       | Backend-33 contract                   |
 | Mobile-19  | UserStory-12 | Me → Media Hub (date-grouped grid + viewer)             | —       | Normal   |    12:00 | todo       | Backend-34 contract                   |
 | Mobile-20  | UserStory-12 | Media Hub: Received / Sent chips                        | —       | Normal   |    06:00 | todo       | Backend-35 contract, Mobile-19        |
+| Mobile-21  | UserStory-13 | Chats tab: chat list + conversation screen              | —       | Normal   |    20:00 | ⛔ blocked | D-18, Backend-36 contract             |
+| Mobile-22  | UserStory-13 | Chats: live updates, ticks, typing, offline queue       | —       | Normal   |    14:00 | ⛔ blocked | Backend-37 contract, Mobile-21        |
+| Mobile-23  | UserStory-13 | Chats: photo/video/voice messages + push to chat        | —       | Normal   |    12:00 | ⛔ blocked | Backend-38 contract, Mobile-16        |
 | Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
-**Backend total:** 188:00 across 19 tasks: new work (Backend-22 to Backend-35, all on Akshara) 130:00, carried over from #2611.02 58:00.
-**Mobile total:** 86:00 across 10 tasks: new work (Mobile-12 to Mobile-20) 74:00, carried over Mobile-02 12:00.
+**Backend total:** 228:00 across 22 tasks: new work (Backend-22 to Backend-38, all on Akshara) 170:00, carried over from #2611.02 58:00.
+**Mobile total:** 132:00 across 13 tasks: new work (Mobile-12 to Mobile-23) 120:00, carried over Mobile-02 12:00.
 **Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
 
 ---
@@ -2941,6 +2950,231 @@ backend/test/media-hub.e2e-spec.ts.
 
 ---
 
+### UserStory-13 · Chats: message family like on WhatsApp
+
+| Summary                                                                                         | Assign To      | Priority | Milestone       | Estimate | Tags                     |
+| ----------------------------------------------------------------------------------------------- | -------------- | -------- | --------------- | -------- | ------------------------ |
+| `[UserStory-13] User chats with family 1-to-1 and in groups, with photos, voice notes and ticks` | Akshara Peraka | Normal   | MandM-Release-2 | —        | `user-story,chat,mobile` |
+
+**Description**
+
+```text
+As a user,
+I want to chat with my family inside MandM, like on WhatsApp,
+so that the conversations around our memories and capsules stay in the same place as them.
+
+Acceptance criteria
+- The Chats tab in the bottom navigation (today "Coming soon", D-7) lists my chats, newest message first,
+  with the other person's or group's photo, name, last message preview, time and an unread count.
+- I can start a 1-to-1 chat with someone allowed by D-18, and create a group with a name and photo.
+- In a chat: text messages, photos, videos and voice notes; reply to a message; delete for me /
+  delete for everyone (within the D-18 window).
+- Ticks like WhatsApp: one grey tick = sent to the server, two grey = delivered to the phone,
+  two blue = read. In a group, blue only when everyone has read it.
+- New messages appear instantly while the chat is open; "typing…" and "online" / "last seen" show at the top.
+- A new message when the app is closed arrives as a push notification that opens the chat.
+- Messages written offline are sent when the phone is back online, in order, never twice.
+- Mute a chat; leave a group; an admin can add and remove group members.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. A and B (allowed by D-18) open Chats -> New chat -> each other. A sends "Hi": one tick, then two.
+2. B opens the chat: A's ticks turn blue. B types: A sees "typing…".
+3. B sends a photo and a voice note: A sees and plays them.
+4. A turns on airplane mode, sends 3 messages, turns it off: B gets all 3, in order, once.
+5. App closed on B: A sends a message, B gets a push; tapping it opens the chat.
+6. A creates a group with B and C; C leaves; A removes B; the group shows who left/was removed.
+7. A deletes a message for everyone within the window: B sees "This message was deleted".
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-36 (16:00), Backend-37 (14:00), Backend-38 (10:00),
+Mobile-21 (20:00), Mobile-22 (14:00), Mobile-23 (12:00). Total 86:00.
+Blocked by decision D-18 (who can chat, groups, end-to-end encryption, delete window).
+New infrastructure: Redis on the server (real-time fan-out between API instances), see Backend-37.
+Out of scope for this story: voice and video calls, Status (24-hour stories), message search,
+chat backup/export, disappearing messages.
+```
+
+The task cards for this story follow. The mobile cards are Mobile-21 to Mobile-23, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+
+#### Backend-36 · Chats: data model and REST API (1-to-1 and groups)
+
+| Summary                                                                                      | Assign To      | Priority | Estimate | Tags           |
+| -------------------------------------------------------------------------------------------- | -------------- | -------- | -------- | -------------- |
+| `[Backend-36] Chats: conversations, members, messages, receipts with RLS, and the REST API` | Akshara Peraka | Normal   | 16:00    | `backend,chat` |
+
+**Description**
+
+```text
+Goal
+Store chats and messages safely and expose everything the chat screens need over REST.
+Real-time delivery is Backend-37; media and push are Backend-38.
+
+Data (migration slot 13)
+- conversations: id, kind (direct | group), title, avatar_media_id, created_by, created_at,
+  last_message_at. A direct chat is unique per pair of users.
+- conversation_members: conversation_id, user_id, role (admin | member), joined_at, left_at,
+  muted_until, last_read_message_id, last_delivered_message_id.
+- messages: id (uuid v7, so ids sort by time), conversation_id, sender_id, client_id (unique per
+  sender: a retry never creates a second message), kind (text | photo | video | voice | system),
+  body (max 4,000 characters), media_id, reply_to_id, created_at, edited_at, deleted_at,
+  deleted_for_everyone.
+- message_hidden (user_id, message_id) for "delete for me".
+- RLS: a user reads a conversation and its messages only while a live member (left_at IS NULL);
+  after leaving, only messages up to left_at. Never by an id from the request alone.
+
+API (all under /api/v1, signed-in user)
+GET    /chats?cursor=&limit=30              -> list: id, kind, title, avatarUrl, lastMessage
+                                               {preview, kind, senderName, at}, unreadCount, muted
+POST   /chats/direct        { userId }      -> 201 (or 200 with the existing chat)
+POST   /chats/groups        { title, memberIds[], avatarMediaId? }
+PATCH  /chats/{id}          { title?, avatarMediaId? }          (group admin)
+POST   /chats/{id}/members  { userIds[] }   DELETE /chats/{id}/members/{userId}   (admin, or self = leave)
+PATCH  /chats/{id}/mute     { until | null }
+GET    /chats/{id}/messages?before=&limit=50 -> newest first, keyset on id
+POST   /chats/{id}/messages { clientId, kind, body?, mediaId?, replyToId? } -> 201 message (idempotent on clientId)
+POST   /chats/{id}/read     { upToMessageId }   POST /chats/{id}/delivered { upToMessageId }
+DELETE /messages/{id}?for=me|everyone       (everyone: sender only, within the D-18 window)
+GET    /chats/contacts?q=                   -> people I may start a chat with (D-18)
+Each message carries status for the sender: sent | delivered | read (group: the lowest across members).
+System messages for "A created the group", "B left", "A removed C".
+
+Acceptance criteria
+- A non-member gets 404 for a chat and all its messages, including through a guessed id.
+- Sending the same clientId twice returns the same message, once.
+- Paging returns every message exactly once; unread counts match the read pointer.
+- Delete for everyone blanks the body and media for all; after the window it is 409.
+- Rate limit: 30 messages per 10 s per user; body over 4,000 characters is 400.
+- e2e for all of the above; Postman examples for every endpoint.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. As A: POST /chats/direct {userId: B}. Again: the same chat id.
+2. POST /chats/{id}/messages with clientId X twice: one message.
+3. As B: GET /chats shows unreadCount 1; POST /chats/{id}/read; A's message status becomes read.
+4. As C (not a member): GET /chats/{id}/messages -> 404.
+5. Group: create with B and C, C leaves; C can no longer read new messages.
+6. npm run test:e2e: all green.
+```
+
+**Additional Information**
+
+```text
+Depends on: D-18. Migration slot 13 (tables + policies), needs the database reviewer.
+Files: new backend/src/chats/ module; backend/src/db/schema/chats.ts.
+[UserStory-13]
+```
+
+#### Backend-37 · Chats: real-time delivery, ticks, typing, online / last seen
+
+| Summary                                                                                              | Assign To      | Priority | Estimate | Tags                    |
+| ---------------------------------------------------------------------------------------------------- | -------------- | -------- | -------- | ----------------------- |
+| `[Backend-37] Chats: WebSocket gateway for new messages, receipts, typing and presence (with Redis)` | Akshara Peraka | Normal   | 14:00    | `backend,chat,realtime` |
+
+**Description**
+
+```text
+Goal
+Messages, ticks and "typing…" arrive instantly while the app is open, as on WhatsApp.
+
+Design
+- WebSocket endpoint wss://<api>/api/v1/ws, authenticated with the access token on connect;
+  the socket is closed when the token expires (the app reconnects with a fresh one).
+- Server -> client events: message.new, message.deleted, receipt (delivered/read up to id),
+  typing {chatId, userId}, presence {userId, online, lastSeenAt}, chat.updated (members, title).
+- Client -> server events: typing {chatId}, delivered {chatId, upToMessageId}, read {...}.
+  Sending a message stays on REST (Backend-36), so it is idempotent and works without a socket.
+- Fan-out across several API instances through Redis pub/sub (new: Redis in docker-compose and
+  on the server). Presence kept in Redis with a short TTL; last_seen_at stored on users.
+- Only members of a chat receive its events; presence only to people who share a chat with me.
+- On reconnect the app calls GET /chats/{id}/messages?after= to catch up; nothing is lost if
+  the socket was down.
+
+Acceptance criteria
+- Two clients on two API instances: a message sent on one appears on the other in under 1 s.
+- Typing shows for 5 s after the last typing event.
+- A user who shares no chat with me never receives my presence.
+- Load: 1,000 open sockets on one instance without errors (k6 or artillery script committed).
+- e2e with two socket clients; Postman (or a script) showing the event payloads.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Connect A and B with their tokens. A sends a message (REST): B gets message.new.
+2. B sends read: A gets receipt read.
+3. B sends typing: A gets typing; it stops after 5 s.
+4. Disconnect B: A gets presence offline with lastSeenAt.
+5. Connect C (no shared chat): C receives nothing about A or B.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36. New infrastructure: Redis (docker-compose for dev, managed or container on the server).
+Packages: @nestjs/websockets + @nestjs/platform-ws (or socket.io), ioredis.
+[UserStory-13]
+```
+
+#### Backend-38 · Chats: photos, videos, voice notes and push notifications
+
+| Summary                                                                                   | Assign To      | Priority | Estimate | Tags                 |
+| ----------------------------------------------------------------------------------------- | -------------- | -------- | -------- | -------------------- |
+| `[Backend-38] Chats: media and voice messages via the upload pipeline, and push for new messages` | Akshara Peraka | Normal   | 10:00    | `backend,chat,media` |
+
+**Description**
+
+```text
+Goal
+Send photos, videos and voice notes in a chat, and notify members who are not in the app.
+
+Media
+- POST /uploads gains purpose "chat" with chatId (as Backend-33 did for avatars): photo, video
+  or voice; limits photo 16 MB, video 100 MB, voice 15 minutes. Stored under chat/<chatId>/ and
+  charged to the sender's storage quota.
+- A chat file is readable only by members of that chat (RLS); never in Media Hub, timeline or search.
+- Messages return signed url/thumbnailUrl, width, height, durationSeconds.
+- Delete for everyone also deletes the file.
+
+Push (reuses Backend-31 PushService)
+- New message -> push to every member except the sender who is not connected and has not muted
+  the chat: title = sender (or "Sender @ Group"), body = text preview or "📷 Photo" / "🎤 Voice message".
+- Deep link mm://chats/{chatId}. Collapsed per chat (one notification updated, not one per message).
+- Badge = total unread across chats.
+
+Acceptance criteria
+- A non-member cannot get a chat file's URL (404).
+- Chat files never appear in GET /media, the timeline or search.
+- Muted chat: no push; unmuted: push within 5 s.
+- e2e for upload, access, delete and push selection (fake push provider).
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A uploads a photo with purpose chat, sends it: B sees it; C (not a member) gets 404 for its URL.
+2. A records a 30 s voice note: B gets durationSeconds 30 and can play it.
+3. B's app closed: A sends text -> B gets a push that opens the chat. B mutes: no more pushes.
+4. GET /media for A and B: the chat photo is not there.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36, Backend-31 (push), Backend-33 (upload purposes).
+May extend migration slot 13 (media_assets.purpose 'chat' + policy) if built in the same release.
+[UserStory-13]
+```
+
+---
+
 ### Carried-over stories (from #2611.02)
 
 The tasks under these stories already exist in the portal with their old IDs (BE-02, BE-09, BE-14, BE-16, BE-17, MOB-02). Their cards stay in §5. Move those tickets to MandM-Release-2 in the portal; do not create them again.
@@ -3516,6 +3750,139 @@ Depends on: Backend-35 contract (Postman examples), Mobile-19.
 
 ---
 
+#### Mobile-21 · Chats tab: chat list and conversation screen
+
+| Summary                                                                                    | Assign To | Priority | Estimate | Tags          |
+| ------------------------------------------------------------------------------------------ | --------- | -------- | -------- | ------------- |
+| `[Mobile-21] Chats tab: chat list, new chat / new group, conversation screen with text and ticks` | —         | Normal   | 20:00    | `mobile,chat` |
+
+**Description**
+
+```text
+Story: UserStory-13. Replaces the "Coming soon" Chats tab (D-7).
+
+Behaviour
+1. Chat list (GET /chats): photo, name, last message preview, time ("10:42", "Yesterday",
+   "06/12/26"), unread badge, muted icon; newest first; paging; pull to refresh; search by name.
+2. New chat button: contacts allowed by D-18 (GET /chats/contacts), and "New group"
+   (pick members, name, photo).
+3. Conversation screen: message bubbles (mine right, theirs left), date separators
+   ("Today", "Yesterday", "6 December 2026"), sender name in groups, reply preview, system messages.
+4. Composer: text with emoji keyboard, send button; long press a message -> Reply, Copy,
+   Delete for me, Delete for everyone (only within the window), Info (who read it, in groups).
+5. Ticks on my messages: ✓ sent, ✓✓ grey delivered, ✓✓ blue read; clock icon while not yet sent.
+6. Older messages load when scrolling up; open at the first unread with an "N unread messages" marker.
+7. Group info: members, add/remove (admin), leave group, mute (8 hours / 1 week / always).
+8. Empty states: no chats yet -> "Start a chat with your family" + New chat.
+
+Acceptance criteria
+- List, conversation, group creation and long-press actions work as described.
+- No message shown twice; order always by server id once sent.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Open Chats: the list matches the other phone's conversations.
+2. Start a chat with B, send "Hi": clock -> ✓ -> ✓✓; when B opens it -> blue ✓✓.
+3. Create a group with B and C; rename it; remove C (admin).
+4. Long press -> Delete for everyone: B sees "This message was deleted".
+```
+
+**Additional Information**
+
+```text
+Depends on: D-18, Backend-36 contract (Postman examples).
+[UserStory-13]
+```
+
+#### Mobile-22 · Chats: live updates, typing, online, offline queue
+
+| Summary                                                                                    | Assign To | Priority | Estimate | Tags                   |
+| ------------------------------------------------------------------------------------------ | --------- | -------- | -------- | ---------------------- |
+| `[Mobile-22] Chats: WebSocket client, live ticks, typing, online/last seen, offline send queue` | —         | Normal   | 14:00    | `mobile,chat,realtime` |
+
+**Description**
+
+```text
+Story: UserStory-13. Builds on Mobile-21.
+
+Behaviour
+1. Connect to the chat WebSocket (Backend-37) while the app is in the foreground; reconnect with
+   back-off and a fresh token; disconnect in the background.
+2. message.new / receipt / message.deleted / chat.updated update the list and the open chat instantly.
+3. Send delivered when a message arrives, read when it is on screen in an open chat.
+4. Top bar: "typing…" (group: "Asha is typing…"), "online", or "last seen today at 10:42".
+   Send typing at most every 3 s while the user types.
+5. Offline: messages are saved locally (Room) with a clientId and the clock icon, sent in order when
+   back online; a failed message shows "Tap to retry". Never sent twice (same clientId).
+6. Chat list and recent messages cached locally, so Chats opens instantly without network.
+7. On reconnect, fetch what was missed (GET /chats/{id}/messages?after=).
+
+Acceptance criteria
+- Two phones: a message appears on the other in about a second with the chat open.
+- Airplane mode: 3 messages sent later, in order, once each.
+- Killing the app with pending messages: they are sent on next launch.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Two phones in the same chat: type on one -> "typing…" on the other.
+2. Close the app on one: the other shows "last seen …".
+3. Airplane mode, send 3 messages, turn it off: all 3 arrive in order, once.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-37 contract, Mobile-21.
+[UserStory-13]
+```
+
+#### Mobile-23 · Chats: photos, videos, voice notes and push
+
+| Summary                                                                                     | Assign To | Priority | Estimate | Tags                |
+| ------------------------------------------------------------------------------------------- | --------- | -------- | -------- | ------------------- |
+| `[Mobile-23] Chats: send photos, videos and voice notes; push notifications open the chat` | —         | Normal   | 12:00    | `mobile,chat,media` |
+
+**Description**
+
+```text
+Story: UserStory-13. Builds on Mobile-21 and Mobile-16 (push).
+
+Behaviour
+1. Attach button: camera, gallery (photos and videos, several at once), with a caption.
+   Upload with progress on the bubble; cancel; retry on failure.
+2. Hold the mic button to record a voice note; slide to cancel; release to send; shows length.
+   Playback with a progress bar and speed (1x / 1.5x / 2x).
+3. Photo/video bubbles open full screen (zoom, play); voice bubbles play inline.
+4. Push: tapping a chat notification opens that chat (mm://chats/{id}); no notification for the
+   chat that is open on screen; muted chats send none.
+5. App icon badge shows total unread.
+
+Acceptance criteria
+- Photo, video and voice messages send, show and play on the other phone.
+- Push opens the right chat; muted chats are silent.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Send 3 photos with a caption: B sees them as one group of bubbles.
+2. Record a 20 s voice note: B plays it at 1.5x.
+3. App closed on B: A sends a message, B taps the push -> the chat opens.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-38 contract, Mobile-21, Mobile-16.
+[UserStory-13]
+```
+
+---
+
 #### Mobile work for the carried-over stories
 
 | Story                             | Mobile task                         | Note                                                                             |
@@ -3638,3 +4005,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-03 | **Backend-23 updated for ZeptoMail.** Email is already sent through ZeptoMail over SMTP (`smtp.zeptomail.in`), so the task no longer sets up Resend: it wires capsule delivery into the existing MailService, records the provider as `zeptomail`, and sets `OPEN_LINK_BASE_URL`. Estimate 10:00 → 08:00; blocker "Resend domain" removed. UserStory-01 total 34:00 → 32:00, backend total 172:00 → 170:00. UserStory-04 and Backend-29 now describe SES as the fallback when ZeptoMail fails. |
 | 2026-12-11 | **Media Hub.** New story **UserStory-12**: every photo and video shared through memories is kept in one place, grouped by date, reached from a new **Media Hub** row on the Me page directly below "Change username". New tasks **Backend-34** Media Hub API (`GET /media`, `GET /media/summary`; 10:00, Akshara Peraka) and **Mobile-19** Me → Media Hub screen and viewer (12:00, owner not yet assigned). New decision **D-17** (only my uploads, or everything I can see; view-only or delete too). Migration slot 11 reserved for an index, only if needed. Backend total 170:00 → 180:00, mobile total 68:00 → 80:00. |
 | 2026-12-11 | **Media Hub: Received and Sent.** New tasks **Backend-35** (`source=received\|sent` on `GET /media` and `/media/summary`, items gain `origin` and `capsule`; 08:00, Akshara Peraka) and **Mobile-20** (two rows of chips: All · Received · Sent and All · Photos · Videos; 06:00, owner not yet assigned), both under UserStory-12. Received = photos and videos in capsules delivered to me; Sent = what I sent in capsules that have been delivered; "All" now also includes received files, each file once. Migration slot 12: `0035_media_hub_capsules` (function `app_received_media()` only). Backend total 180:00 → 188:00, mobile total 80:00 → 86:00. |
+| 2026-12-11 | **Chats (WhatsApp-like).** New story **UserStory-13** with **Backend-36** data model + REST (16:00), **Backend-37** real-time WebSocket, ticks, typing, presence (14:00, needs Redis), **Backend-38** media, voice notes and push (10:00), all Akshara Peraka; **Mobile-21** chat list + conversation (20:00), **Mobile-22** live updates + offline queue (14:00), **Mobile-23** media, voice and push (12:00), owners not yet assigned. All blocked by new decision **D-18** (who can chat, groups, end-to-end encryption, delete window), which closes the open half of D-7. Migration slot 13 reserved. Status (24-hour stories), calls and chat backup are out of scope. Backend total 188:00 → 228:00, mobile total 86:00 → 132:00. |
