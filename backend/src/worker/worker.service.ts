@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../config/env.schema.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
+import { ChatPushHandler } from './chat-push.handler.js';
 import { JobQueueService, type ClaimedJob } from './job-queue.service.js';
 import { NotificationSweeps } from './notifications/notification-sweeps.service.js';
 
@@ -26,6 +27,7 @@ export class WorkerService implements OnApplicationShutdown {
   constructor(
     private readonly queue: JobQueueService,
     private readonly capsules: CapsuleDeliveryHandler,
+    private readonly chatPush: ChatPushHandler,
     private readonly notifications: NotificationSweeps,
     config: ConfigService<Env, true>,
   ) {
@@ -87,6 +89,9 @@ export class WorkerService implements OnApplicationShutdown {
         switch (job.kind) {
           case 'capsule_delivery':
             await this.capsules.handle(job);
+            break;
+          case 'chat_push':
+            await this.chatPush.handle(job);
             break;
           default:
             // Not a failure to retry: nothing will ever handle it. Let it die

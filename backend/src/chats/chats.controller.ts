@@ -1,0 +1,169 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+
+import { ZodValidationPipe } from '../common/zod.pipe.js';
+import {
+  addMembersSchema,
+  contactsSchema,
+  createGroupSchema,
+  deleteMessageSchema,
+  listChatsSchema,
+  listMessagesSchema,
+  muteSchema,
+  openDirectSchema,
+  pointerSchema,
+  sendMessageSchema,
+  updateGroupSchema,
+  type AddMembersDto,
+  type ContactsDto,
+  type CreateGroupDto,
+  type DeleteMessageDto,
+  type ListChatsDto,
+  type ListMessagesDto,
+  type MuteDto,
+  type OpenDirectDto,
+  type PointerDto,
+  type SendMessageDto,
+  type UpdateGroupDto,
+} from './chats.dto.js';
+import { ChatsService } from './chats.service.js';
+
+/**
+ * Chats (Backend-36, UserStory-13). Every route is for the signed-in user;
+ * a chat they were never in is a 404, exactly like one that does not exist.
+ */
+@Controller('chats')
+export class ChatsController {
+  constructor(private readonly chats: ChatsService) {}
+
+  /** `GET /chats?cursor=&limit=30`: newest message first. */
+  @Get()
+  async list(@Query(new ZodValidationPipe(listChatsSchema)) query: ListChatsDto) {
+    return this.chats.list(query);
+  }
+
+  /** `GET /chats/contacts?q=`: people the caller may start a chat with (D-18). */
+  @Get('contacts')
+  async contacts(@Query(new ZodValidationPipe(contactsSchema)) query: ContactsDto) {
+    return this.chats.contacts(query);
+  }
+
+  /** `POST /chats/direct { userId | email | phone }` → the one chat with that person. */
+  @Post('direct')
+  @HttpCode(HttpStatus.OK)
+  async openDirect(@Body(new ZodValidationPipe(openDirectSchema)) body: OpenDirectDto) {
+    return this.chats.openDirect(body);
+  }
+
+  /** `POST /chats/groups { title, memberIds, avatarMediaId? }` → 201. */
+  @Post('groups')
+  @HttpCode(HttpStatus.CREATED)
+  async createGroup(@Body(new ZodValidationPipe(createGroupSchema)) body: CreateGroupDto) {
+    return this.chats.createGroup(body);
+  }
+
+  @Get(':id')
+  async get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.chats.get(id);
+  }
+
+  /** `PATCH /chats/{id} { title?, avatarMediaId? }`: group admins. */
+  @Patch(':id')
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(updateGroupSchema)) body: UpdateGroupDto,
+  ) {
+    return this.chats.updateGroup(id, body);
+  }
+
+  @Post(':id/members')
+  @HttpCode(HttpStatus.OK)
+  async addMembers(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(addMembersSchema)) body: AddMembersDto,
+  ) {
+    return this.chats.addMembers(id, body);
+  }
+
+  /** Remove someone (admin), or leave: `userId` = yourself. */
+  @Delete(':id/members/:userId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeMember(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    await this.chats.removeMember(id, userId);
+  }
+
+  /** `PATCH /chats/{id}/mute { until: ISO | "always" | null }`. */
+  @Patch(':id/mute')
+  async mute(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(muteSchema)) body: MuteDto,
+  ) {
+    return this.chats.mute(id, body);
+  }
+
+  /** `GET /chats/{id}/messages?before=|after=&limit=50`. */
+  @Get(':id/messages')
+  async messages(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(listMessagesSchema)) query: ListMessagesDto,
+  ) {
+    return this.chats.messages(id, query);
+  }
+
+  /** `POST /chats/{id}/messages`: 201, and the same message again for a repeated clientId. */
+  @Post(':id/messages')
+  @HttpCode(HttpStatus.CREATED)
+  async send(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(sendMessageSchema)) body: SendMessageDto,
+  ) {
+    return this.chats.send(id, body);
+  }
+
+  @Post(':id/read')
+  @HttpCode(HttpStatus.OK)
+  async read(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(pointerSchema)) body: PointerDto,
+  ) {
+    return this.chats.markRead(id, body.upToMessageId);
+  }
+
+  @Post(':id/delivered')
+  @HttpCode(HttpStatus.OK)
+  async delivered(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(pointerSchema)) body: PointerDto,
+  ) {
+    return this.chats.markDelivered(id, body.upToMessageId);
+  }
+}
+
+@Controller('messages')
+export class MessagesController {
+  constructor(private readonly chats: ChatsService) {}
+
+  /** `DELETE /messages/{id}?for=me|everyone` → 204. */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(deleteMessageSchema)) query: DeleteMessageDto,
+  ) {
+    await this.chats.deleteMessage(id, query.for);
+  }
+}

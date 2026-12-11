@@ -13,6 +13,7 @@ import { PeopleModule } from './people/people.module.js';
 import { ArchiveModule } from './archive/archive.module.js';
 import { CapsulesModule } from './capsules/capsules.module.js';
 import { DevicesModule } from './devices/devices.module.js';
+import { ChatsModule } from './chats/chats.module.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { validateEnv } from './config/env.schema.js';
@@ -56,6 +57,7 @@ import { VaultsModule } from './vaults/vaults.module.js';
     ArchiveModule,
     CapsulesModule,
     DevicesModule,
+    ChatsModule,
     AppVersionModule,
     UsersModule,
     MomentsModule,

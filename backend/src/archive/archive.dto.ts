@@ -55,12 +55,46 @@ export function avatarMimeAllowed(contentType: string): boolean {
   return (AVATAR_UPLOAD.mimes as readonly string[]).includes(base);
 }
 
+/**
+ * A photo, video or voice note sent in a chat (Backend-38). Limits per kind;
+ * a voice note may also not be longer than 15 minutes (checked on complete,
+ * from the duration the app reports).
+ */
+export const CHAT_UPLOAD = {
+  image: {
+    mimes: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'],
+    maxBytes: 16 * 1024 * 1024,
+    label: 'a photo may not exceed 16 MB',
+  },
+  video: {
+    mimes: ['video/mp4', 'video/quicktime', 'video/3gpp', 'video/webm'],
+    maxBytes: 100 * 1024 * 1024,
+    label: 'a video may not exceed 100 MB',
+  },
+  audio: {
+    mimes: ['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/mpeg', 'audio/ogg', 'audio/opus', 'audio/webm', 'audio/amr'],
+    maxBytes: 20 * 1024 * 1024,
+    label: 'a voice note may not exceed 20 MB',
+  },
+  voiceMaxMs: 15 * 60 * 1000,
+} as const;
+
+export function chatMimeAllowed(kind: string, contentType: string): boolean {
+  const rule = CHAT_UPLOAD[kind as 'image' | 'video' | 'audio'];
+  if (!rule || !('mimes' in rule)) return false;
+  const base = contentType.split(';')[0].trim().toLowerCase();
+  return (rule.mimes as readonly string[]).includes(base);
+}
+
 const startUploadFields = z.object({
   /**
    * `memory` (the default, as before BE-33): a file in `memoryId`.
    * `avatar`: a person's photo, in no memory. Image only, at most 10 MB.
    */
-  purpose: z.enum(['memory', 'avatar']).default('memory'),
+  purpose: z.enum(['memory', 'avatar', 'chat']).default('memory'),
+
+  /** `chat` only (Backend-38): the chat the file will be sent in. */
+  chatId: z.string().uuid().optional(),
 
   /** Required for `memory`; must be absent for `avatar`. */
   memoryId: z.string().uuid().optional(),
@@ -92,6 +126,30 @@ const startUploadFields = z.object({
 });
 
 export const startUploadSchema = startUploadFields.superRefine((v, ctx) => {
+  if (v.purpose !== 'chat' && v.chatId) {
+    ctx.addIssue({ code: 'custom', path: ['chatId'], message: 'is for chat uploads only' });
+  }
+
+  if (v.purpose === 'chat') {
+    if (!v.chatId) {
+      ctx.addIssue({ code: 'custom', path: ['chatId'], message: 'is required for a chat upload' });
+    }
+    if (v.memoryId) {
+      ctx.addIssue({ code: 'custom', path: ['memoryId'], message: 'a chat file belongs to no memory' });
+    }
+    if (v.vaultId) {
+      ctx.addIssue({ code: 'custom', path: ['vaultId'], message: 'is for avatar uploads only' });
+    }
+    if (!chatMimeAllowed(v.kind, v.contentType)) {
+      ctx.addIssue({ code: 'custom', path: ['contentType'], message: `is not a ${v.kind} type a chat accepts` });
+    }
+    const rule = CHAT_UPLOAD[v.kind];
+    if (v.bytes > rule.maxBytes) {
+      ctx.addIssue({ code: 'custom', path: ['bytes'], message: rule.label });
+    }
+    return;
+  }
+
   if (v.purpose === 'memory') {
     if (!v.memoryId) {
       ctx.addIssue({ code: 'custom', path: ['memoryId'], message: 'is required for a memory upload' });

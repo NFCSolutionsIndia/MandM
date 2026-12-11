@@ -39,6 +39,7 @@
     "@nestjs/platform-fastify": "^12.1.2",
     "@types/nodemailer": "^8.0.2",
     "drizzle-orm": "^0.45.4",
+    "ioredis": "^5.11.1",
     "nodemailer": "^10.1.7",
     "otpauth": "^9.5.2",
     "pg": "^8.23.1",
@@ -46,6 +47,7 @@
     "resend": "^6.34.1",
     "rxjs": "^7.8.1",
     "uuid": "^14.0.3",
+    "ws": "^8.23.2",
     "zod": "^4.6.6"
   },
   "devDependencies": {
@@ -58,6 +60,7 @@
     "@types/node": "^24.0.0",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.0.0",
+    "@types/ws": "^8.18.2",
     "@vitest/coverage-v8": "^5.0.4",
     "drizzle-kit": "^0.31.11",
     "oxlint": "^1.58.0",

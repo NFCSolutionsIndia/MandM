@@ -75,8 +75,11 @@ export const MEDIA_KIND = ['image', 'video', 'audio'] as const;
  *   avatar  a person's photo, belonging to nothing but its uploader. Never in
  *           the timeline, search or memory counts, which all reach media
  *           through a memory.
+ *   chat    a photo, video or voice note sent in a chat (`conversation_id`,
+ *           Backend-38): readable by its uploader and by whoever can read a
+ *           message it is attached to. Never in Media Hub, timeline or search.
  */
-export const MEDIA_PURPOSE = ['memory', 'reply', 'avatar'] as const;
+export const MEDIA_PURPOSE = ['memory', 'reply', 'avatar', 'chat'] as const;
 
 /**
  * Where a media asset is in the derivative pipeline.
@@ -235,6 +238,7 @@ export const JOB_KIND = [
   'integrity_sweep',
   'export_assembly',
   'search_index',
+  'chat_push',
 ] as const;
 
 /** What kind of thing a share link points at. */
@@ -437,6 +441,18 @@ export const PUSH_PROVIDER = ['apns', 'fcm'] as const;
 /** Which platform a device runs. There is no `web` — see section 42. */
 export const DEVICE_PLATFORM = ['ios', 'android'] as const;
 
+/** A chat with one other person, or a named group (Backend-36). */
+export const CHAT_KIND = ['direct', 'group'] as const;
+
+/** A chat member's role: an admin may rename the group and add or remove people. */
+export const CHAT_ROLE = ['admin', 'member'] as const;
+
+/**
+ * What a chat message carries (Backend-36). `system` is written by the
+ * server only: "Asha created the group", "Ravi left".
+ */
+export const MESSAGE_KIND = ['text', 'photo', 'video', 'voice', 'system'] as const;
+
 // ─── Zod schemas, derived ────────────────────────────────────────────────────
 
 export const vaultTypeSchema = z.enum(VAULT_TYPE);
@@ -565,4 +581,7 @@ export const ENUMS = Object.freeze({
   plan: PLAN,
   push_provider: PUSH_PROVIDER,
   device_platform: DEVICE_PLATFORM,
+  chat_kind: CHAT_KIND,
+  chat_role: CHAT_ROLE,
+  message_kind: MESSAGE_KIND,
 });

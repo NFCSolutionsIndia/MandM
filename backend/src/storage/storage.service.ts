@@ -128,6 +128,21 @@ export class StorageService {
   }
 
   /**
+   * Where a chat file lives (Backend-38):
+   * `vault/<sender's vault>/chat/<chat>/asset/<asset>/<variant>`. Same shape
+   * again, so `assetIdFromKey` reads it; the vault is the sender's, for quota.
+   */
+  chatKey(parts: {
+    vaultId: string;
+    chatId: string;
+    assetId: string;
+    variant?: string;
+  }): string {
+    const variant = parts.variant ?? 'original';
+    return `vault/${parts.vaultId}/chat/${parts.chatId}/asset/${parts.assetId}/${variant}`;
+  }
+
+  /**
    * The asset id back out of a key.
    *
    * Lives here rather than at the call site because it is the same layout

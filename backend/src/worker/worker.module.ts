@@ -5,6 +5,7 @@ import { validateEnv } from '../config/env.schema.js';
 import { DbModule } from '../db/db.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
+import { ChatPushHandler } from './chat-push.handler.js';
 import { DeliveryGateway } from './delivery.gateway.js';
 import { JobQueueService } from './job-queue.service.js';
 import { CapsuleNotices } from './notifications/capsule-notices.js';
@@ -40,6 +41,8 @@ import { WorkerService } from './worker.service.js';
     CapsuleDeliveryHandler,
     // Push to recipients with the app (BE-31).
     PushService,
+    // Push for new chat messages (Backend-38).
+    ChatPushHandler,
     // Notification producers (BE-15).
     NotificationWriter,
     CapsuleNotices,

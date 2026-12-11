@@ -1,0 +1,107 @@
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { EventEmitter } from 'node:events';
+
+import { ChatRedis } from './chat-redis.js';
+
+/**
+ * What happened in a chat, for whoever is listening (Backend-36).
+ *
+ * The REST handlers publish here after their transaction commits. Backend-37
+ * fans the events out to open WebSockets (through Redis when there is more
+ * than one API instance); Backend-38 sends push notifications for new
+ * messages. Publishing never fails a request: a lost event is caught up by
+ * the app's next GET.
+ *
+ * `userIds` are the people the event is FOR (the chat's live members); the
+ * payload carries nothing a member could not already GET.
+ */
+export type ChatEvent =
+  | { type: 'message.new'; chatId: string; userIds: string[]; senderId: string; message: unknown }
+  | { type: 'message.deleted'; chatId: string; userIds: string[]; messageId: string }
+  | {
+      type: 'receipt';
+      chatId: string;
+      userIds: string[];
+      userId: string;
+      receipt: 'delivered' | 'read';
+      upToMessageId: string;
+    }
+  | { type: 'chat.updated'; chatId: string; userIds: string[] }
+  | { type: 'typing'; chatId: string; userIds: string[]; userId: string; expiresInMs: number }
+  | { type: 'presence'; userIds: string[]; userId: string; online: boolean; lastSeenAt: string | null };
+
+export type ChatEventListener = (event: ChatEvent) => void | Promise<void>;
+
+/** The Redis channel every API instance publishes to and listens on. */
+export const CHAT_EVENTS_CHANNEL = 'mm:chat-events';
+
+@Injectable()
+export class ChatEvents implements OnModuleInit {
+  private readonly log = new Logger(ChatEvents.name);
+  private readonly emitter = new EventEmitter();
+
+  constructor(private readonly redis: ChatRedis) {
+    this.emitter.setMaxListeners(50);
+  }
+
+  async onModuleInit() {
+    const sub = this.redis.sub;
+    if (!sub) return;
+    sub.on('message', (channel: string, raw: string) => {
+      if (channel !== CHAT_EVENTS_CHANNEL) return;
+      let event: ChatEvent;
+      try {
+        event = JSON.parse(raw) as ChatEvent;
+      } catch {
+        this.log.warn('ignored a chat event that was not JSON');
+        return;
+      }
+      this.deliver(event);
+    });
+    try {
+      await sub.subscribe(CHAT_EVENTS_CHANNEL);
+    } catch (error) {
+      // Not fatal: ioredis re-subscribes when the connection comes back.
+      this.log.warn(`chat events: subscribe failed: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * Fire and forget. Listener errors are logged, never thrown at the caller.
+   *
+   * With Redis the event goes ONLY through Redis, and this instance hears it
+   * back on its own subscription like every other instance — so a socket
+   * never gets the same event twice. If Redis refuses the publish, the event
+   * is delivered here instead: the sockets on this instance still get it.
+   */
+  publish(event: ChatEvent): void {
+    const pub = this.redis.pub;
+    if (!pub) {
+      this.deliver(event);
+      return;
+    }
+    pub.publish(CHAT_EVENTS_CHANNEL, JSON.stringify(event)).catch((error: unknown) => {
+      this.log.warn(`chat event ${event.type}: redis publish failed (${(error as Error).message}); delivering locally`);
+      this.deliver(event);
+    });
+  }
+
+  subscribe(listener: ChatEventListener): () => void {
+    this.emitter.on('event', listener);
+    return () => this.emitter.off('event', listener);
+  }
+
+  private deliver(event: ChatEvent): void {
+    for (const listener of this.emitter.listeners('event') as ChatEventListener[]) {
+      try {
+        void Promise.resolve(listener(event)).catch((error: unknown) => this.warn(event, error));
+      } catch (error) {
+        this.warn(event, error);
+      }
+    }
+  }
+
+  private warn(event: ChatEvent, error: unknown) {
+    this.log.warn(`chat event ${event.type} listener failed: ${(error as Error).message}`);
+  }
+}

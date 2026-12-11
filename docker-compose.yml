@@ -70,6 +70,23 @@ services:
       retries: 10
       start_period: 10s
 
+  redis:
+    # Chats in real time (BE-37): pub/sub between API instances and presence.
+    # Optional locally — without REDIS_URL the API keeps events in-process.
+    # Nothing here needs to survive a restart (presence expires in a minute),
+    # so no volume and no persistence.
+    image: redis:7-alpine
+    container_name: mm-redis
+    restart: unless-stopped
+    command: [redis-server, --save, , --appendonly, no]
+    ports:
+      - 6379:6379
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   mm-pgdata:
     name: mm-pgdata

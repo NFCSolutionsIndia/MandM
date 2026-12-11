@@ -31,6 +31,14 @@ import { MediaHubService } from './media-hub.service.js';
 const completeUploadSchema = z.object({
   kind: z.enum(MEDIA_KIND),
   contentType: z.string().trim().min(1).max(128),
+  /**
+   * Optional, measured on the device (Backend-38): stored for chat files,
+   * whose bubbles need the size and a voice note's length before anything
+   * downloads. Ignored for memory and avatar uploads for now.
+   */
+  width: z.number().int().positive().max(20_000).optional(),
+  height: z.number().int().positive().max(20_000).optional(),
+  durationMs: z.number().int().nonnegative().max(24 * 60 * 60 * 1000).optional(),
 });
 
 /**
@@ -98,7 +106,11 @@ export class ArchiveController {
     @Body(new ZodValidationPipe(completeUploadSchema))
     body: z.infer<typeof completeUploadSchema>,
   ) {
-    return this.archive.completeUpload(uploadId, body.kind, body.contentType);
+    return this.archive.completeUpload(uploadId, body.kind, body.contentType, {
+      width: body.width,
+      height: body.height,
+      durationMs: body.durationMs,
+    });
   }
 
   @Get('media/:assetId/url')

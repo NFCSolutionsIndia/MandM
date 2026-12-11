@@ -255,6 +255,14 @@ export const envSchema = z.object({
   // Private keys are PEM text; "\n" written literally (as one-line env files
   // need) is turned back into newlines when read.
 
+  /**
+   * Chats in real time (Backend-37): Redis pub/sub carries chat events and
+   * presence between API instances, e.g. `redis://localhost:6379`. Optional:
+   * absent, events stay inside this process, which is correct for exactly
+   * one API instance (local development, a single small server).
+   */
+  REDIS_URL: z.string().url().optional(),
+
   /** FCM HTTP v1, from the Firebase service account JSON. */
   FCM_PROJECT_ID: z.string().min(1).optional(),
   FCM_CLIENT_EMAIL: z.string().email().optional(),

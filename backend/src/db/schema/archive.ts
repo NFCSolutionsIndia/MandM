@@ -42,6 +42,7 @@ import { users } from './identity.js';
 import { members } from './people.js';
 // A cycle (promises.ts imports this file), safe because every reference to it
 // is inside a callback Drizzle resolves later, never at module load.
+import { conversations } from './chats.js';
 import { capsuleRecipients } from './promises.js';
 import { vaults } from './tenancy.js';
 
@@ -351,6 +352,16 @@ export const mediaAssets = pgTable(
      */
     purpose: enumColumn('purpose', MEDIA_PURPOSE).notNull().default('memory'),
 
+    /**
+     * The chat a `purpose = 'chat'` file was sent in (Backend-38). Stored in
+     * the sender's own vault for quota and placement; who may READ it is the
+     * chat (`media_read`, 0037), never the vault.
+     */
+    conversationId: uuidRef('conversation_id').references(
+      (): AnyPgColumn => conversations.id,
+      { onDelete: 'cascade' },
+    ),
+
     createdAt: createdAt(),
     deletedAt: utcTimestamp('deleted_at'),
   },
@@ -388,7 +399,9 @@ export const mediaAssets = pgTable(
       'ck_media_owner_by_purpose',
       sql`(${t.purpose} = 'memory' AND ${t.memoryId} IS NOT NULL AND ${t.replyRecipientId} IS NULL)
        OR (${t.purpose} = 'reply' AND ${t.replyRecipientId} IS NOT NULL AND ${t.memoryId} IS NULL)
-       OR (${t.purpose} = 'avatar' AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)`,
+       OR (${t.purpose} = 'avatar' AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)
+       OR (${t.purpose} = 'chat' AND ${t.conversationId} IS NOT NULL
+           AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)`,
     ),
   ],
 ).enableRLS();
@@ -438,6 +451,12 @@ export const uploadSessions = pgTable(
      */
     intendedAvatarVaultId: uuidRef('intended_avatar_vault_id').references(
       () => vaults.id,
+      { onDelete: 'cascade' },
+    ),
+
+    /** Only for `purpose: chat` uploads (Backend-38): the chat it will be sent in. */
+    intendedChatId: uuidRef('intended_chat_id').references(
+      (): AnyPgColumn => conversations.id,
       { onDelete: 'cascade' },
     ),
 

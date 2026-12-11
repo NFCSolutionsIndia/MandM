@@ -14,6 +14,13 @@ export interface PushMessage {
   body: string;
   /** In-app route, e.g. `mm://received-capsules/{id}`. */
   link: string;
+  /**
+   * Notifications with the same key replace each other instead of stacking
+   * (chats, Backend-38: one notification per chat). Absent = each one shows.
+   */
+  collapseKey?: string;
+  /** The app icon badge (chats: total unread). Absent = left as it is. */
+  badge?: number;
 }
 
 /**
@@ -196,8 +203,18 @@ export class PushService implements OnModuleDestroy {
             token,
             notification: { title: message.title, body: message.body },
             data: { link: message.link },
-            android: { priority: 'high' },
-            apns: { payload: { aps: { sound: 'default' } } },
+            android: {
+              priority: 'high',
+              ...(message.collapseKey
+                ? { collapse_key: message.collapseKey, notification: { tag: message.collapseKey } }
+                : {}),
+            },
+            apns: {
+              ...(message.collapseKey ? { headers: { 'apns-collapse-id': message.collapseKey } } : {}),
+              payload: {
+                aps: { sound: 'default', ...(message.badge !== undefined ? { badge: message.badge } : {}) },
+              },
+            },
           },
         }),
       },
@@ -257,10 +274,19 @@ export class PushService implements OnModuleDestroy {
       return 'skipped';
     }
 
-    const { status, body } = await this.apnsRequest(token, bundleId ?? this.apns.bundleId, {
-      aps: { alert: { title: message.title, body: message.body }, sound: 'default' },
-      link: message.link,
-    });
+    const { status, body } = await this.apnsRequest(
+      token,
+      bundleId ?? this.apns.bundleId,
+      {
+        aps: {
+          alert: { title: message.title, body: message.body },
+          sound: 'default',
+          ...(message.badge !== undefined ? { badge: message.badge } : {}),
+        },
+        link: message.link,
+      },
+      message.collapseKey,
+    );
 
     if (status === 200) return 'sent';
 
@@ -281,6 +307,7 @@ export class PushService implements OnModuleDestroy {
     token: string,
     topic: string,
     payload: unknown,
+    collapseId?: string,
   ): Promise<{ status: number; body: string }> {
     const apns = this.apns!;
 
@@ -298,6 +325,7 @@ export class PushService implements OnModuleDestroy {
         'apns-topic': topic,
         'apns-push-type': 'alert',
         'apns-priority': '10',
+        ...(collapseId ? { 'apns-collapse-id': collapseId.slice(0, 64) } : {}),
         'content-type': 'application/json',
       });
       let status = 0;

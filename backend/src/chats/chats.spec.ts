@@ -1,0 +1,203 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { DbService } from '../db/db.service.js';
+import { chatPushMessage } from '../worker/chat-push.handler.js';
+import { CHAT_EVENTS_CHANNEL, ChatEvents, type ChatEvent } from './chat-events.js';
+import type { ChatRedis } from './chat-redis.js';
+import { DELETED_TEXT, previewText, systemText, type NameOf } from './chat-text.js';
+import {
+  createGroupSchema,
+  listMessagesSchema,
+  muteSchema,
+  openDirectSchema,
+  sendMessageSchema,
+} from './chats.dto.js';
+import { PresenceService } from './presence.service.js';
+
+const ME = '00000000-0000-7000-8000-000000000001';
+const ASHA = '00000000-0000-7000-8000-000000000002';
+const RAVI = '00000000-0000-7000-8000-000000000003';
+const CHAT = '00000000-0000-7000-8000-0000000000c1';
+
+const names: Record<string, string> = { [ASHA]: 'Asha', [RAVI]: 'Ravi' };
+const nameOf: NameOf = (id, subject) =>
+  id === ME ? (subject ? 'You' : 'you') : (id && names[id]) || (subject ? 'Someone' : 'someone');
+
+describe('chat text (Backend-36)', () => {
+  it('describes system messages from the reader’s side', () => {
+    expect(systemText({ action: 'created', actorId: ME }, nameOf)).toBe('You created the group');
+    expect(systemText({ action: 'added', actorId: ASHA, userIds: [ME, RAVI] }, nameOf)).toBe(
+      'Asha added you and Ravi',
+    );
+    expect(systemText({ action: 'removed', actorId: ASHA, userIds: [RAVI] }, nameOf)).toBe('Asha removed Ravi');
+    expect(systemText({ action: 'left', actorId: RAVI }, nameOf)).toBe('Ravi left');
+    expect(systemText({ action: 'renamed', actorId: ASHA }, nameOf)).toBe('Asha changed the group name');
+    expect(systemText({ action: 'whatever' }, nameOf)).toBe('Group updated');
+  });
+
+  it('previews text, media, captions and deletions', () => {
+    expect(previewText({ kind: 'text', body: '  hi\n\nthere ', deleted: false }, nameOf)).toBe('hi there');
+    expect(previewText({ kind: 'photo', body: null, deleted: false }, nameOf)).toBe('📷 Photo');
+    expect(previewText({ kind: 'photo', body: 'Goa!', deleted: false }, nameOf)).toBe('📷 Goa!');
+    expect(previewText({ kind: 'voice', body: null, deleted: false }, nameOf)).toBe('🎤 Voice message');
+    expect(previewText({ kind: 'text', body: 'secret', deleted: true }, nameOf)).toBe(DELETED_TEXT);
+    const long = previewText({ kind: 'text', body: 'x'.repeat(500), deleted: false }, nameOf);
+    expect(long).toHaveLength(120);
+    expect(long.endsWith('…')).toBe(true);
+  });
+});
+
+describe('chat DTOs (Backend-36)', () => {
+  it('opens a direct chat by exactly one of userId, email or phone', () => {
+    expect(openDirectSchema.safeParse({ userId: ASHA }).success).toBe(true);
+    expect(openDirectSchema.safeParse({ phone: '+919876543210' }).success).toBe(true);
+    expect(openDirectSchema.safeParse({ phone: '9876543210' }).success).toBe(false);
+    expect(openDirectSchema.safeParse({}).success).toBe(false);
+    expect(openDirectSchema.safeParse({ userId: ASHA, email: 'a@b.co' }).success).toBe(false);
+  });
+
+  it('caps a group at 50 people including the creator', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`);
+    expect(createGroupSchema.safeParse({ title: 'Family', memberIds: ids(49) }).success).toBe(true);
+    expect(createGroupSchema.safeParse({ title: 'Family', memberIds: ids(50) }).success).toBe(false);
+    expect(createGroupSchema.safeParse({ title: '  ', memberIds: ids(1) }).success).toBe(false);
+  });
+
+  it('checks a message’s shape by kind', () => {
+    const base = { clientId: ME };
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'text', body: 'hi' }).success).toBe(true);
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'text', body: '   ' }).success).toBe(false);
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'text', body: 'hi', mediaId: ASHA }).success).toBe(false);
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'photo', mediaId: ASHA, body: 'cap' }).success).toBe(true);
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'photo' }).success).toBe(false);
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'voice', mediaId: ASHA, body: 'x' }).success).toBe(false);
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'system', body: 'x' }).success).toBe(false);
+    expect(sendMessageSchema.safeParse({ ...base, kind: 'text', body: 'x'.repeat(4001) }).success).toBe(false);
+  });
+
+  it('takes mute until a time, always, or null; history before or after but not both', () => {
+    expect(muteSchema.safeParse({ until: 'always' }).success).toBe(true);
+    expect(muteSchema.safeParse({ until: null }).success).toBe(true);
+    expect(muteSchema.safeParse({ until: '2027-01-01T00:00:00Z' }).success).toBe(true);
+    expect(muteSchema.safeParse({ until: 'tomorrow' }).success).toBe(false);
+    expect(listMessagesSchema.safeParse({ before: ME, after: ASHA }).success).toBe(false);
+    expect(listMessagesSchema.parse({}).limit).toBe(50);
+  });
+});
+
+describe('chat push copy (Backend-38)', () => {
+  const row = {
+    id: ME,
+    conversation_id: CHAT,
+    kind: 'text',
+    body: 'Dinner at 8?',
+    meta: null,
+    sender_id: ASHA,
+    sender_name: 'Asha',
+    deleted_for_everyone: false,
+    created_at: new Date(),
+    chat_kind: 'direct' as const,
+    chat_title: null,
+  };
+
+  it('titles a direct message with the sender and a group message with both', () => {
+    expect(chatPushMessage(row)).toEqual({
+      title: 'Asha',
+      body: 'Dinner at 8?',
+      link: `mm://chats/${CHAT}`,
+      collapseKey: `chat-${CHAT}`,
+    });
+    expect(chatPushMessage({ ...row, chat_kind: 'group', chat_title: 'Family' }).title).toBe('Asha @ Family');
+    expect(chatPushMessage({ ...row, kind: 'video', body: null }).body).toBe('🎥 Video');
+  });
+});
+
+describe('chat events (Backend-37)', () => {
+  const event: ChatEvent = { type: 'chat.updated', chatId: CHAT, userIds: [ME] };
+
+  it('delivers in-process when there is no Redis', () => {
+    const events = new ChatEvents({ pub: null, sub: null } as unknown as ChatRedis);
+    const heard: ChatEvent[] = [];
+    const off = events.subscribe((e) => void heard.push(e));
+    events.publish(event);
+    off();
+    events.publish(event);
+    expect(heard).toEqual([event]);
+  });
+
+  it('with Redis, delivers only what comes back from the channel — never twice', async () => {
+    let onMessage: (channel: string, raw: string) => void = () => {};
+    const pub = { publish: vi.fn(async () => 1) };
+    const sub = {
+      on: vi.fn((_: string, fn: typeof onMessage) => (onMessage = fn)),
+      subscribe: vi.fn(async () => 1),
+    };
+    const events = new ChatEvents({ pub, sub } as unknown as ChatRedis);
+    await events.onModuleInit();
+    const heard: ChatEvent[] = [];
+    events.subscribe((e) => void heard.push(e));
+
+    events.publish(event);
+    expect(pub.publish).toHaveBeenCalledWith(CHAT_EVENTS_CHANNEL, JSON.stringify(event));
+    expect(heard).toEqual([]);
+
+    onMessage(CHAT_EVENTS_CHANNEL, JSON.stringify(event));
+    onMessage('some-other-channel', JSON.stringify(event));
+    onMessage(CHAT_EVENTS_CHANNEL, 'not json');
+    expect(heard).toEqual([event]);
+  });
+
+  it('falls back to local delivery when Redis refuses the publish', async () => {
+    const pub = { publish: vi.fn(async () => Promise.reject(new Error('down'))) };
+    const events = new ChatEvents({ pub, sub: null } as unknown as ChatRedis);
+    const heard: ChatEvent[] = [];
+    events.subscribe((e) => void heard.push(e));
+    events.publish(event);
+    await vi.waitFor(() => expect(heard).toEqual([event]));
+  });
+
+  it('a failing listener does not stop the others', () => {
+    const events = new ChatEvents({ pub: null, sub: null } as unknown as ChatRedis);
+    const heard: string[] = [];
+    events.subscribe(() => {
+      throw new Error('boom');
+    });
+    events.subscribe(() => void heard.push('second'));
+    events.publish(event);
+    expect(heard).toEqual(['second']);
+  });
+});
+
+describe('presence without Redis (Backend-37)', () => {
+  function setup() {
+    const published: ChatEvent[] = [];
+    const events = { publish: (e: ChatEvent) => published.push(e) } as unknown as ChatEvents;
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: [{ at: '2026-12-11T10:00:00.000Z' }] })
+      .mockResolvedValueOnce({ rows: [{ user_id: ASHA }] })
+      .mockResolvedValueOnce({ rows: [{ at: '2026-12-11T10:05:00.000Z' }] })
+      .mockResolvedValueOnce({ rows: [{ user_id: ASHA }] });
+    const db = { txAs: async (_: string, fn: (tx: unknown) => unknown) => fn({ execute }) } as unknown as DbService;
+    const presence = new PresenceService(db, { pub: null, instanceId: 'a' } as unknown as ChatRedis, events);
+    return { presence, published };
+  }
+
+  it('is online while any socket is open, and announces each change once', async () => {
+    const { presence, published } = setup();
+    await presence.connected(ME);
+    await presence.connected(ME); // second phone
+    expect([...(await presence.online([ME, RAVI]))]).toEqual([ME]);
+
+    await presence.disconnected(ME);
+    expect((await presence.online([ME])).has(ME)).toBe(true);
+    await presence.disconnected(ME);
+    expect((await presence.online([ME])).has(ME)).toBe(false);
+
+    expect(published).toEqual([
+      { type: 'presence', userIds: [ASHA], userId: ME, online: true, lastSeenAt: null },
+      { type: 'presence', userIds: [ASHA], userId: ME, online: false, lastSeenAt: '2026-12-11T10:05:00.000Z' },
+    ]);
+    presence.onModuleDestroy();
+  });
+});
