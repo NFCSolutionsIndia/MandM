@@ -182,6 +182,7 @@ describe('Media Hub API', () => {
     ids.trashed = await asset(own, ids.beach, hub.id, 'image', { deleted: true });
     ids.ofDeleted = await asset(own, gone, hub.id, 'image');
     ids.avatar = await asset(own, null, hub.id, 'image', { purpose: 'avatar' });
+    Object.assign(ids, { own, shared, theirs, cousins, privMemory: priv });
     ids.club = await asset(left, club, other.id, 'image');
     ids.priv = await asset(theirs, priv, other.id, 'video', { durationMs: 1000 });
   }, 90_000);
@@ -320,6 +321,136 @@ describe('Media Hub API', () => {
   it('defaults to 60 a page', async () => {
     const res = await get(hub.token, '/media').expect(200);
     expect(res.body.items.length).toBeLessThanOrEqual(60);
+  });
+
+  // ── Received and Sent (Backend-35) ────────────────────────────────────────
+  //
+  //   A  Hub → Other    "For Other"      Beach day (p1, v2)        delivered
+  //   B  Other → Hub    "For Hub"        Other only (priv + a deleted photo) delivered
+  //   E  Other → Hub    "Cousins"        Cousins reunion (s1)      delivered; Hub also sees s1 through the shared vault
+  //   C  Other → Hub    "Not yet"        Future (fut)              sealed, not delivered
+  //   D  Hub → Other    "Later"          Birthday (v1, p2)         sealed, not delivered
+
+  describe('received and sent through capsules (Backend-35)', () => {
+    const cap: Record<string, string> = {};
+
+    async function capsule(
+      owner: string,
+      vaultId: string,
+      title: string,
+      memories: string[],
+      recipient: string,
+      delivered: boolean,
+    ): Promise<string> {
+      // Contents can only be added while a draft; then it is sealed or delivered.
+      const { rows } = await q(
+        `INSERT INTO capsules (id, vault_id, owner_id, title, state, unlock_kind, unlock_at, unlock_timezone)
+         VALUES (uuid_generate_v7(), $1, $2, $3, 'draft', 'datetime', now() + interval '1 day', 'Asia/Kolkata')
+         RETURNING id`,
+        [vaultId, owner, title],
+      );
+      const id = rows[0].id;
+      for (const m of memories) {
+        await q(`INSERT INTO capsule_memories (capsule_id, memory_id) VALUES ($1, $2)`, [id, m]);
+      }
+      await q(
+        `INSERT INTO capsule_recipients (id, capsule_id, vault_id, name, email, access_token_hash, user_id, delivered_at)
+         VALUES (uuid_generate_v7(), $1, $2, 'Recipient', 'r@example.com',
+                 md5(random()::text) || md5(random()::text), $3, $4)`,
+        [id, vaultId, recipient, delivered ? new Date() : null],
+      );
+      await q(
+        `UPDATE capsules SET state = $2, sealed_at = now(), delivered_at = $3 WHERE id = $1`,
+        [id, delivered ? 'delivered' : 'sealed', delivered ? new Date() : null],
+      );
+      return id;
+    }
+
+    const list = async (token: string, query: string) =>
+      (await get(token, `/media?${query}`).expect(200)).body.items as {
+        id: string; type: string; origin: string; capsule: { id: string; title: string } | null;
+        memory: { id: string; title: string };
+      }[];
+
+    beforeAll(async () => {
+      const future = await memory(ids.theirs, other.id, 'Future');
+      ids.fut = await asset(ids.theirs, future, other.id, 'image');
+      ids.privTrashed = await asset(ids.theirs, ids.privMemory, other.id, 'image', { deleted: true });
+
+      cap.a = await capsule(hub.id, ids.own, 'For Other', [ids.beach], other.id, true);
+      cap.b = await capsule(other.id, ids.theirs, 'For Hub', [ids.privMemory], hub.id, true);
+      cap.e = await capsule(other.id, ids.shared, 'Cousins', [ids.cousins], hub.id, true);
+      cap.c = await capsule(other.id, ids.theirs, 'Not yet', [future], hub.id, false);
+      cap.d = await capsule(hub.id, ids.own, 'Later', [ids.birthday], other.id, false);
+    });
+
+    it('received: what arrived in capsules delivered to me, newest first, with the capsule', async () => {
+      const items = await list(hub.token, 'source=received');
+      // priv was uploaded today; s1 was taken in March.
+      expect(items.map((i) => i.id)).toEqual([ids.priv, ids.s1]);
+      expect(items.every((i) => i.origin === 'received')).toBe(true);
+      expect(items[0].capsule).toEqual({ id: cap.b, title: 'For Hub' });
+      expect(items[0].memory).toEqual({ id: ids.privMemory, title: 'Other only' });
+      expect(items[1].capsule).toEqual({ id: cap.e, title: 'Cousins' });
+    });
+
+    it('received: never a capsule before delivery, nor a deleted file', async () => {
+      const seen = (await list(hub.token, 'source=received&limit=120')).map((i) => i.id);
+      expect(seen).not.toContain(ids.fut);
+      expect(seen).not.toContain(ids.privTrashed);
+    });
+
+    it('sent: what I sent in capsules that were delivered, not ones still waiting', async () => {
+      const items = await list(hub.token, 'source=sent');
+      expect(items.map((i) => i.id)).toEqual([ids.p1, ids.v2].sort().reverse());
+      expect(items.every((i) => i.origin === 'vault' && i.capsule?.id === cap.a)).toBe(true);
+      expect(items.map((i) => i.id)).not.toContain(ids.v1);
+    });
+
+    it('the other side sees the same capsules the other way round', async () => {
+      const received = (await list(other.token, 'source=received')).map((i) => i.id);
+      expect(new Set(received)).toEqual(new Set([ids.p1, ids.v2]));
+      const sent = (await list(other.token, 'source=sent')).map((i) => i.id);
+      expect(new Set(sent)).toEqual(new Set([ids.priv, ids.s1]));
+    });
+
+    it('all: my vaults plus what I received, each file once', async () => {
+      const items = await list(hub.token, 'source=all&limit=120');
+      expect(items.map((i) => i.id)).toEqual([ids.priv, ...expected()]);
+      // s1 is both in a shared vault and in a received capsule: shown once, as a vault file.
+      expect(items.filter((i) => i.id === ids.s1)).toHaveLength(1);
+      expect(items.find((i) => i.id === ids.s1)?.origin).toBe('vault');
+      // A vault file I sent names the capsule; one I never sent names none.
+      expect(items.find((i) => i.id === ids.p1)?.capsule).toEqual({ id: cap.a, title: 'For Other' });
+      expect(items.find((i) => i.id === ids.p2)?.capsule).toBeNull();
+    });
+
+    it.each(['all', 'received', 'sent'])('source=%s pages one at a time without a repeat', async (source) => {
+      const full = (await list(hub.token, `source=${source}&limit=120`)).map((i) => i.id);
+      const { ids: walked } = await walk(hub.token, `source=${source}&limit=1`);
+      expect(walked).toEqual(full);
+    });
+
+    it('type combines with source', async () => {
+      expect((await list(hub.token, 'source=received&type=video')).map((i) => i.id)).toEqual([ids.priv]);
+      expect((await list(hub.token, 'source=received&type=photo')).map((i) => i.id)).toEqual([ids.s1]);
+      expect((await list(hub.token, 'source=sent&type=video')).map((i) => i.id)).toEqual([ids.v2]);
+    });
+
+    it('summary per source', async () => {
+      const s = async (source: string) => (await get(hub.token, `/media/summary?source=${source}`).expect(200)).body;
+      expect(await s('all')).toEqual({ total: 6, photos: 3, videos: 3 });
+      expect(await s('received')).toEqual({ total: 2, photos: 1, videos: 1 });
+      expect(await s('sent')).toEqual({ total: 2, photos: 1, videos: 1 });
+      await get(hub.token, '/media/summary?source=mine').expect(400);
+      await get(hub.token, '/media?source=mine').expect(400);
+    });
+
+    it('a stranger receives nothing', async () => {
+      const stranger = await signUp('stranger@example.com');
+      expect(await list(stranger.token, 'source=received')).toEqual([]);
+      expect(await list(stranger.token, 'source=sent')).toEqual([]);
+    });
   });
 
   // ── Scale ─────────────────────────────────────────────────────────────────

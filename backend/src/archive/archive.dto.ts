@@ -122,18 +122,29 @@ export const startUploadSchema = startUploadFields.superRefine((v, ctx) => {
 });
 
 /**
- * `GET /media?type=&cursor=&limit=` — the Media Hub (Backend-34): every photo
- * and video in memories the caller can read, newest first.
+ * `GET /media?source=&type=&cursor=&limit=` — the Media Hub (Backend-34): every
+ * photo and video in memories the caller can read, newest first.
+ *
+ * `source` (Backend-35): `all` (default) adds what arrived in capsules
+ * delivered to the caller; `received` is only that; `sent` is only what the
+ * caller sent in capsules that have been delivered.
  */
 export const MEDIA_HUB_TYPES = ['all', 'photo', 'video'] as const;
+export const MEDIA_HUB_SOURCES = ['all', 'received', 'sent'] as const;
 
 export const mediaHubQuerySchema = z.object({
+  source: z.enum(MEDIA_HUB_SOURCES).default('all'),
   type: z.enum(MEDIA_HUB_TYPES).default('all'),
   cursor: z.string().max(500).optional(),
   limit: z.coerce.number().int().min(1).max(120).default(60),
 });
 
+export const mediaHubSummarySchema = z.object({
+  source: z.enum(MEDIA_HUB_SOURCES).default('all'),
+});
+
 export type MediaHubQueryDto = z.infer<typeof mediaHubQuerySchema>;
+export type MediaHubSummaryDto = z.infer<typeof mediaHubSummarySchema>;
 
 export type CreateMemoryDto = z.infer<typeof createMemorySchema>;
 export type ListMemoriesDto = z.infer<typeof listMemoriesSchema>;

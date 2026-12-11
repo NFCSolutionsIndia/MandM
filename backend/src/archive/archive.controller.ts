@@ -18,9 +18,11 @@ import {
   listMemoriesSchema,
   startUploadSchema,
   mediaHubQuerySchema,
+  mediaHubSummarySchema,
   type CreateMemoryDto,
   type ListMemoriesDto,
   type MediaHubQueryDto,
+  type MediaHubSummaryDto,
   type StartUploadDto,
 } from './archive.dto.js';
 import { ArchiveService } from './archive.service.js';
@@ -109,8 +111,11 @@ export class ArchiveController {
  * The Media Hub (Backend-34): every photo and video in memories the caller
  * can read, newest first, for the app to group by date.
  *
- *   GET /media?type=all|photo|video&cursor=&limit=   (60 by default, at most 120)
- *   GET /media/summary                               → { total, photos, videos }
+ *   GET /media?source=all|received|sent&type=all|photo|video&cursor=&limit=
+ *                                                 (60 by default, at most 120)
+ *   GET /media/summary?source=all|received|sent  → { total, photos, videos }
+ *
+ * `received` / `sent`: photos and videos in delivered capsules (Backend-35).
  */
 @Controller('media')
 export class MediaHubController {
@@ -122,7 +127,9 @@ export class MediaHubController {
   }
 
   @Get('summary')
-  async summary() {
-    return this.hub.summary();
+  async summary(
+    @Query(new ZodValidationPipe(mediaHubSummarySchema)) query: MediaHubSummaryDto,
+  ) {
+    return this.hub.summary(query.source);
   }
 }
