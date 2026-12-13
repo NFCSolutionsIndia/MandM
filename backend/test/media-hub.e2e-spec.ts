@@ -219,6 +219,8 @@ describe('Media Hub API', () => {
       height: 1080,
       durationSeconds: null,
       memory: { id: ids.beach, title: 'Beach day' },
+      origin: 'vault',
+      capsule: null,
     });
     // A video without a thumbnail shows its poster frame.
     expect(byId[ids.v1]).toMatchObject({

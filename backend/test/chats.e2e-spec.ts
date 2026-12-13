@@ -278,6 +278,10 @@ describe('Chats', () => {
     });
 
     const old = await text(ravi, direct, 'old').expect(201);
+    // Both joined seconds ago: move the join back too, or the old message falls outside their window.
+    await q(`UPDATE conversation_members SET joined_at = now() - interval '3 hours' WHERE conversation_id = $1`, [
+      direct,
+    ]);
     await q(`UPDATE messages SET created_at = now() - interval '2 hours' WHERE id = $1`, [old.body.id]);
     await as(ravi).del(`/messages/${old.body.id}?for=everyone`).expect(409);
 
