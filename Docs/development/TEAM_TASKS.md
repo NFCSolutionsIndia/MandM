@@ -98,6 +98,7 @@ Tickets marked **⛔ blocked** in §7 are waiting on these. Each one has a recom
 | **D-16** | How is a capsule **recipient matched to a user account**, so it appears in their app?                                                                                                               | A verified email or phone that equals the recipient's, or the user opens the link while signed in and confirms "save to my account". Never before delivery.                                                                                                                                               | Backend-30, Backend-31 |
 | **D-17** | **Media Hub**: does it show only the photos and videos **I uploaded**, or everything in memories **I can see** (including shared family vaults)? Can a user download or delete from Media Hub?      | Everything in memories I can see (row-level security decides). View only in this release; delete stays on the memory.                                                                                                                                                                                     | Backend-34, Mobile-19  |
 | **D-18** | **Chats** (closes the open half of D-7): who can I chat with: only people in my family vaults, or any MandM user whose phone/email I have? 1-to-1 only, or groups too? End-to-end encrypted (like WhatsApp, server cannot read messages) or encrypted in transit and at rest only? Can a message be deleted for everyone, and for how long? | Family members who share a vault with me, plus any MandM user I invite by verified email/phone. 1-to-1 and groups (up to 50). Encrypted in transit and at rest, not end-to-end (E2E would rule out search, backup restore and moderation, and adds ~3 weeks). Delete for everyone within 1 hour. | Backend-36…38, Mobile-21…23 |
+| **D-19** | **Find people and chat requests** (extends D-18): can anyone find me? Can a request carry a message? Who can be added to a group? What does a sender see if I don't accept? Is there a limit on requests? | **Decided by the lead 2026-12-15, "like Instagram":** anyone in the app can find anyone by **username**. Someone outside my shared vaults can only send a **chat request**, with no message; once I accept, both of us can message. Family who share a vault (and verified email/phone invites, D-18) still chat directly with no request. Groups work like Instagram. A request I don't accept **stays open**: the sender keeps seeing "Requested", is never told it was ignored or deleted, and cannot send a second one. One open request per pair, until it is accepted. | Backend-39, Mobile-24 |
 
 ---
 
@@ -1793,6 +1794,7 @@ All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Perak
 | **UserStory-07** Add a person's photo straight from the camera or gallery    | Sender        | Backend-33                         | Mobile-18                       | —                      |
 | **UserStory-12** Media Hub: every photo and video from my memories, by date  | Everyone      | Backend-34, Backend-35             | Mobile-19, Mobile-20            | D-17 (default applies) |
 | **UserStory-13** Chats: message family like on WhatsApp                      | Everyone      | Backend-36, Backend-37, Backend-38 | Mobile-21, Mobile-22, Mobile-23 | D-18                   |
+| **UserStory-14** Find people by username and chat requests          | Everyone      | Backend-39                         | Mobile-24                       | —                      |
 | **UserStory-08** Sign in with a phone number _(carried from #2611.02)_       | Everyone      | Backend-02, Backend-09             | Mobile-02 (phone part)          | D-3, D-4               |
 | **UserStory-09** Prepare for an occasion _(carried)_                         | Sender        | Backend-14                         | card after D-10                 | D-10                   |
 | **UserStory-10** Public holidays in the calendar _(carried)_                 | Everyone      | Backend-16                         | none                            | D-11                   |
@@ -1821,6 +1823,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-36 | UserStory-13 | Chats: data model + REST API (1-to-1 and groups)        | Akshara | Normal   |    16:00 | ⛔ blocked | D-18                                  |
 | Backend-37 | UserStory-13 | Chats: real-time (WebSocket), ticks, typing, online     | Akshara | Normal   |    14:00 | ⛔ blocked | Backend-36, Redis on the server       |
 | Backend-38 | UserStory-13 | Chats: photos, videos, voice notes + push               | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-36, Backend-31                |
+| Backend-39 | UserStory-14 | Chats: username search, chat requests, group invites    | Akshara | Normal   |    14:00 | todo       | Backend-36, Backend-37 (D-19 decided) |
 | Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
 | Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
 | Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
@@ -1838,10 +1841,11 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-21  | UserStory-13 | Chats tab: chat list + conversation screen              | —       | Normal   |    20:00 | ⛔ blocked | D-18, Backend-36 contract             |
 | Mobile-22  | UserStory-13 | Chats: live updates, ticks, typing, offline queue       | —       | Normal   |    14:00 | ⛔ blocked | Backend-37 contract, Mobile-21        |
 | Mobile-23  | UserStory-13 | Chats: photo/video/voice messages + push to chat        | —       | Normal   |    12:00 | ⛔ blocked | Backend-38 contract, Mobile-16        |
+| Mobile-24  | UserStory-14 | Chats: find people, requests, group invites             | —       | Normal   |    16:00 | ⛔ blocked | Backend-39 contract, Mobile-21        |
 | Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
-**Backend total:** 228:00 across 22 tasks: new work (Backend-22 to Backend-38, all on Akshara) 170:00, carried over from #2611.02 58:00.
-**Mobile total:** 132:00 across 13 tasks: new work (Mobile-12 to Mobile-23) 120:00, carried over Mobile-02 12:00.
+**Backend total:** 242:00 across 23 tasks: new work (Backend-22 to Backend-39, all on Akshara) 184:00, carried over from #2611.02 58:00.
+**Mobile total:** 148:00 across 14 tasks: new work (Mobile-12 to Mobile-24) 136:00, carried over Mobile-02 12:00.
 **Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
 
 ---
@@ -3175,6 +3179,146 @@ May extend migration slot 13 (media_assets.purpose 'chat' + policy) if built in 
 
 ---
 
+### UserStory-14 · Find people by username and chat after they accept, like Instagram
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-14] User finds anyone by username, sends a chat request, and chats once it is accepted; family chats directly` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,mobile` |
+
+**Description**
+
+```text
+As a user,
+I want to find anyone on MandM by their username and ask to chat with them,
+so that I can talk to friends and relatives outside my family vaults, while only people I accept can message me.
+
+Rules (D-19)
+- Family who share a vault with me chat directly (no request), as today (D-18).
+- Anyone else: I search their username and tap "Request". They see it under Requests and can
+  Accept or Delete. Until they accept, neither of us can message, and I see "Requested".
+- The request has no message. After Accept, a 1-to-1 chat opens for both of us.
+- One open request per pair. Not accepted = still open; the sender is never told.
+- Groups work like Instagram (see Backend-39).
+
+Acceptance criteria
+- Search by username finds any user; email, phone and vault data are never shown.
+- A stranger cannot message me until I accept; family can, without a request.
+- After I accept, both of us can chat and add each other to groups.
+```
+
+**Additional Information**
+
+```text
+Tasks: Backend-39, Mobile-24. Decision: D-19. Builds on UserStory-13.
+```
+
+---
+
+#### Backend-39 · Find people by username, chat requests and group invites
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-39] Chats: user search by username, chat requests (send, accept, delete, cancel) and group invites, like Instagram` | Akshara Peraka | Normal | 14:00 | `backend,chat,users` |
+
+**Description**
+
+```text
+Goal
+Let anyone find anyone by username and start a chat only after the other person accepts (D-19).
+Family (shared vault) and verified email/phone contacts keep chatting directly (D-18).
+
+Who can chat directly ("allowed")
+- shares a live vault with me, or
+- verified email/phone invite (existing POST chats/direct), or
+- accepted chat request in either direction ("connected").
+Everyone else needs a request.
+
+Search
+- GET /users/search?q=&limit=&cursor= (q at least 2 chars, case-insensitive prefix match on username;
+  limit default 20, max 50; keyset cursor)
+  -> { items: [{ id, username, name, avatarUrl, relation }], nextCursor }
+  relation: family | connected | requested (I sent, still open) | incoming (they sent) | none
+- Never returns email, phone, vaults or counts. Leaves out me.
+- Rate limited per user (anti-scraping), e.g. 60 requests/min -> 429.
+
+Chat requests (no message, D-19)
+- POST /chat-requests { userId }
+  - relation family/connected -> 200 { chat } (opens or reopens the direct chat; no request made)
+  - they already sent me one -> accepts it -> 200 { chat }
+  - I already have an open one to them -> 409 (one open request per pair)
+  - otherwise -> 201 { request: { id, user{id,username,name,avatarUrl}, createdAt } }
+- GET /chat-requests?box=incoming|sent&limit=&cursor= -> paged, newest first.
+  incoming leaves out requests I deleted.
+- GET /chat-requests/count -> { incoming } (for the badge on the Chats tab).
+- POST /chat-requests/{id}/accept (recipient) -> { chat }: marks both "connected", creates/reopens
+  the direct chat. The sender's chat list gets it too.
+- DELETE /chat-requests/{id}
+  - recipient: hides it from their Requests; the sender is NOT told and still sees "Requested"
+    (stays open, D-19); the sender cannot send another one. If the recipient later requests the
+    sender, that accepts the open one.
+  - sender: cancels it (to confirm: may the sender send again after cancelling?).
+- No expiry (D-19: stays open until accepted).
+
+Group chats (like Instagram, to confirm)
+- POST /chats/groups and POST /chats/{id}/members:
+  - allowed people (family/connected) are added directly, as today;
+  - anyone else gets a group invite instead: it appears in their Requests (type "group",
+    with group name and who added them); they see no messages until they Accept; Delete is silent.
+  - response lists who was added and who was invited.
+- POST /chat-requests/{id}/accept on a group invite joins the group (join window starts now).
+
+Changes to existing endpoints
+- POST /chats/direct { userId } also allowed when connected; for anyone else -> 403
+  (the app sends a request instead).
+- GET /chats/contacts includes connected users.
+- Sending a message in a direct chat checks "allowed" (a stranger can never write first).
+
+Live updates and push (reuse Backend-37/31)
+- WS events: chat_request.created (to recipient), chat_request.accepted (to sender, with chatId).
+- Push: "{name} wants to chat" -> mm://chat-requests; "{name} accepted your request" -> mm://chats/{id}.
+  Never push when the recipient deletes.
+
+Data (migration slot 14)
+- chat_requests: id, kind (direct|group), from_user, to_user, chat_id (group only), status
+  (open|accepted|cancelled), hidden_by_recipient, created_at, decided_at;
+  unique open request per (kind, from_user, to_user, chat_id); RLS: only the two users.
+- chat_connections (user_a < user_b, created_at), or derived from accepted requests.
+- Index on lower(users.username) text_pattern_ops for prefix search.
+
+Acceptance criteria
+- Search finds any user by username prefix; never leaks email, phone or vaults.
+- A stranger cannot open a chat or send a message without an accepted request (403).
+- Family chat directly with no request.
+- Second request to the same person while open -> 409. Deleted request still shows "requested"
+  for the sender and no notification is sent.
+- Accept creates the chat for both and sends chat_request.accepted + push.
+- Group invite: invitee sees nothing of the group until Accept.
+- e2e for every rule above; search under 200 ms with 100,000 users.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A and B share no vault. A searches "b_user" -> B with relation none.
+2. A POST /chat-requests {B} -> 201. A again -> 409. A POST /chats/direct {B} -> 403.
+3. B GET /chat-requests?box=incoming -> A's request; B accepts -> chat for both; A gets WS + push.
+4. C requests B; B deletes it -> C still sees relation "requested", gets no notification, cannot resend.
+5. A and D share a vault: A POST /chat-requests {D} -> 200 { chat } with no request.
+6. A creates a group with D (family) and E (stranger): D is a member; E has a group invite and
+   gets 404 on the group's messages until accepting.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36, Backend-37 (events), Backend-31 (push). Decision: D-19.
+Recommended, not decided by the lead: blocking and reporting (POST/DELETE /users/{id}/block),
+because anyone can now find anyone. Ask the lead before building.
+[UserStory-14]
+```
+
+---
+
 ### Carried-over stories (from #2611.02)
 
 The tasks under these stories already exist in the portal with their old IDs (BE-02, BE-09, BE-14, BE-16, BE-17, MOB-02). Their cards stay in §5. Move those tickets to MandM-Release-2 in the portal; do not create them again.
@@ -3294,7 +3438,7 @@ Blocked by: D-11.
 
 | Summary                                                                         | Assign To | Priority | Milestone       | Estimate | Tags                                         |
 | ------------------------------------------------------------------------------- | --------- | -------- | --------------- | -------- | -------------------------------------------- |
-| `[UserStory-11] Search returns results in under a second with 10,000+ memories` | Omsai     | Normal   | MandM-Release-2 | —        | `user-story,search,performance,carried-over` |
+| `[UserStory-11] Search returns results in under a second with 10,000+ memories` | Akshara Peraka     | Normal   | MandM-Release-2 | —        | `user-story,search,performance,carried-over` |
 
 **Description**
 
@@ -3335,7 +3479,7 @@ Needs the database reviewer.
 
 | Summary                                                        | Assign To | Priority | Estimate | Tags                      |
 | -------------------------------------------------------------- | --------- | -------- | -------- | ------------------------- |
-| `[Mobile-12] Capsule detail: list the replies recipients sent` | —         | High     | 08:00    | `mobile,capsules,replies` |
+| `[Mobile-12] Capsule detail: list the replies recipients sent` | Akshara Peraka        | High     | 08:00    | `mobile,capsules,replies` |
 
 **Description**
 
@@ -3883,6 +4027,54 @@ Depends on: Backend-38 contract, Mobile-21, Mobile-16.
 
 ---
 
+#### Mobile-24 · Chats: find people by username and chat requests
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-24] Chats: search people by username, send and answer chat requests, group invites` | — | Normal | 16:00 | `mobile,chat` |
+
+**Description**
+
+```text
+Story: UserStory-14. Builds on Mobile-21..23.
+
+Behaviour
+1. Chats tab -> search icon -> "Find people": type a username (at least 2 letters, debounced),
+   results with avatar, name, @username and one button by relation:
+   family/connected -> "Message" (opens the chat); none -> "Request"; requested -> "Requested"
+   (tap to cancel, with confirmation); incoming -> "Accept".
+2. "Requests" row at the top of the Chats tab with the incoming count; opens Requests:
+   Incoming (Accept / Delete; group invites show the group name and who added you) and Sent
+   (Requested; Cancel).
+3. Accept opens the new chat. Delete removes it silently.
+4. New chat / new group pickers list family and connected people; searching a stranger in the
+   group picker adds them as "invited" (shown with a label in Group info).
+5. Push: "wants to chat" opens Requests; "accepted your request" opens the chat.
+6. Loading, empty ("No requests"), error + retry on every list; 409/403 shown as plain messages.
+
+Acceptance criteria
+- A stranger can only be requested; family can be messaged directly.
+- Requests list, count badge and buttons update live (WS) and on pull to refresh.
+- After Accept both phones show the chat.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A finds B by username, taps Request -> "Requested". B sees the Requests badge, accepts -> chat opens on both.
+2. B deletes C's request -> C still sees "Requested".
+3. A finds D (shares a vault) -> "Message" opens the chat directly.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-39 contract, Mobile-21, Mobile-22, Mobile-16.
+[UserStory-14]
+```
+
+---
+
 #### Mobile work for the carried-over stories
 
 | Story                             | Mobile task                         | Note                                                                             |
@@ -4007,3 +4199,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-11 | **Media Hub: Received and Sent.** New tasks **Backend-35** (`source=received\|sent` on `GET /media` and `/media/summary`, items gain `origin` and `capsule`; 08:00, Akshara Peraka) and **Mobile-20** (two rows of chips: All · Received · Sent and All · Photos · Videos; 06:00, owner not yet assigned), both under UserStory-12. Received = photos and videos in capsules delivered to me; Sent = what I sent in capsules that have been delivered; "All" now also includes received files, each file once. Migration slot 12: `0035_media_hub_capsules` (function `app_received_media()` only). Backend total 180:00 → 188:00, mobile total 80:00 → 86:00. |
 | 2026-12-11 | **Chats (WhatsApp-like).** New story **UserStory-13** with **Backend-36** data model + REST (16:00), **Backend-37** real-time WebSocket, ticks, typing, presence (14:00, needs Redis), **Backend-38** media, voice notes and push (10:00), all Akshara Peraka; **Mobile-21** chat list + conversation (20:00), **Mobile-22** live updates + offline queue (14:00), **Mobile-23** media, voice and push (12:00), owners not yet assigned. All blocked by new decision **D-18** (who can chat, groups, end-to-end encryption, delete window), which closes the open half of D-7. Migration slot 13 reserved. Status (24-hour stories), calls and chat backup are out of scope. Backend total 188:00 → 228:00, mobile total 86:00 → 132:00. |
 | 2026-12-11 | **Chats built (Backend-36, 37, 38), on the D-18 defaults** (family plus verified email/phone contacts, groups up to 50, not end-to-end encrypted, delete for everyone within 1 hour). REST under `/chats` and `/messages`; WebSocket `wss://<api>/api/v1/ws` (events, typing, receipts, presence; Redis pub/sub with `REDIS_URL`, in-process without it); chat photos, videos and voice notes through `POST /uploads` with `purpose: chat`; push through the worker (`chat_push` jobs). Migrations 0036 and 0037 (slot 13). New env `REDIS_URL`; `docker compose up -d redis` for local. k6 script `backend/scripts/load/chat-ws.k6.js`. Not yet run: e2e and migrations (no local database at the time). |
+| 2026-12-15 | **Find people and chat requests, like Instagram.** New story **UserStory-14** with **Backend-39** user search by username, chat requests (send, accept, delete, cancel), group invites (14:00, Akshara Peraka) and **Mobile-24** Find people, Requests and group invites (16:00, owner not yet assigned). New decision **D-19**, decided by the lead: anyone can find anyone by username; outside shared vaults only a request, with no message, and chatting starts after Accept; family chats directly as before; a request not accepted stays open and the sender is never told; one open request per pair. Migration slot 14 reserved. To confirm: groups "like Instagram" (strangers get an invite), re-sending after cancelling, blocking/reporting. Backend total 228:00 → 242:00, mobile total 132:00 → 148:00. |
