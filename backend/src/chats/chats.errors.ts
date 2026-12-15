@@ -2,6 +2,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 
 import { rethrowAsHttp, sqlstate } from '../common/pg-errors.js';
@@ -23,6 +25,11 @@ export async function chatErrors<T>(fn: () => Promise<T>): Promise<T> {
         throw new ForbiddenException(message);
       case 'MM409':
         throw new ConflictException(message);
+      case 'MM429':
+        throw new HttpException(
+          { statusCode: HttpStatus.TOO_MANY_REQUESTS, message },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
       default:
         rethrowAsHttp(error);
     }

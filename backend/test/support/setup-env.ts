@@ -45,20 +45,30 @@ process.env.DATABASE_URL = appUrl;
 
 // The console connection, when the suite exercises the admin realm. Same
 // rule: it may only ever point at mm_test.
+//
+// Without TEST_ADMIN_DATABASE_URL the variable is EMPTIED, not left alone:
+// `dotenv` has already loaded ADMIN_DATABASE_URL from `.env`, which may name
+// a real server, and the admin suites would then send console queries there.
+// Emptied rather than deleted, for the reason given for SMTP below: the
+// ConfigModule runs dotenv again and would bring a deleted key back.
 const adminUrl = process.env.TEST_ADMIN_DATABASE_URL;
 if (adminUrl) {
   if (!adminUrl.includes('mm_test')) {
     throw new Error(`Refusing to run: ${adminUrl.split('@')[1]} is not mm_test`);
   }
   process.env.ADMIN_DATABASE_URL = adminUrl;
+} else {
+  process.env.ADMIN_DATABASE_URL = '';
 }
-// The delivery engine, when a suite exercises it. Same rule.
+// The delivery engine, when a suite exercises it. Same rule, same emptying.
 const workerUrl = process.env.TEST_WORKER_DATABASE_URL;
 if (workerUrl) {
   if (!workerUrl.includes('mm_test')) {
     throw new Error(`Refusing to run: ${workerUrl.split('@')[1]} is not mm_test`);
   }
   process.env.WORKER_DATABASE_URL = workerUrl;
+} else {
+  process.env.WORKER_DATABASE_URL = '';
 }
 
 process.env.MIGRATION_DATABASE_URL = ownerUrl;

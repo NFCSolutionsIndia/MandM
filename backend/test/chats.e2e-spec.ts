@@ -194,7 +194,7 @@ describe('Chats', () => {
 
   let direct: string;
 
-  it('opens a direct chat with family, once; strangers are a 404', async () => {
+  it('opens a direct chat with family, once; strangers need a request (403)', async () => {
     const first = await as(asha).post('/chats/direct', { userId: ravi.id }).expect(200);
     expect(first.body.created).toBe(true);
     expect(first.body.chat).toMatchObject({ kind: 'direct', title: 'Ravi', otherUserId: ravi.id });
@@ -203,7 +203,8 @@ describe('Chats', () => {
     const again = await as(ravi).post('/chats/direct', { userId: asha.id }).expect(200);
     expect(again.body).toMatchObject({ created: false, chat: { id: direct, title: 'Asha' } });
 
-    await as(asha).post('/chats/direct', { userId: stranger.id }).expect(404);
+    // D-19: a live account that is not family or connected needs a request first.
+    await as(asha).post('/chats/direct', { userId: stranger.id }).expect(403);
     await as(asha).post('/chats/direct', { userId: asha.id }).expect(404);
     await as(asha).post('/chats/direct', { email: 'nobody@example.com' }).expect(404);
     await as(asha).post('/chats/direct', { userId: ravi.id, email: 'x@y.co' }).expect(400);
@@ -250,7 +251,11 @@ describe('Chats', () => {
 
     await as(ravi).post(`/chats/${group}/members`, { userIds: [meena.id] }).expect(403);
     await as(asha).post(`/chats/${group}/members`, { userIds: [meena.id] }).expect(200);
-    await as(asha).post(`/chats/${group}/members`, { userIds: [stranger.id] }).expect(400);
+    // D-19: not family, so invited rather than added.
+    const invited = await as(asha).post(`/chats/${group}/members`, { userIds: [stranger.id] }).expect(200);
+    expect(invited.body).toMatchObject({ added: 0, addedIds: [], invitedIds: [stranger.id] });
+    // An id with no account is still a 400.
+    await as(asha).post(`/chats/${group}/members`, { userIds: ['01900000-0000-7000-8000-0000000000ff'] }).expect(400);
 
     const seen = await as(meena).get(`/chats/${group}/messages`).expect(200);
     const texts = seen.body.items.map((m: { text: string }) => m.text);

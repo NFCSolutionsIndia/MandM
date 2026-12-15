@@ -239,6 +239,7 @@ export const JOB_KIND = [
   'export_assembly',
   'search_index',
   'chat_push',
+  'chat_invite_push',
 ] as const;
 
 /** What kind of thing a share link points at. */
@@ -453,6 +454,15 @@ export const CHAT_ROLE = ['admin', 'member'] as const;
  */
 export const MESSAGE_KIND = ['text', 'photo', 'video', 'voice', 'system'] as const;
 
+/** A request to chat with someone (Backend-39), or an invite into a group. */
+export const CHAT_REQUEST_KIND = ['direct', 'group'] as const;
+
+/**
+ * `open` until the recipient accepts or the sender cancels. A recipient who
+ * deletes it only hides it (D-19): it stays open for the sender.
+ */
+export const CHAT_REQUEST_STATUS = ['open', 'accepted', 'cancelled'] as const;
+
 // ─── Zod schemas, derived ────────────────────────────────────────────────────
 
 export const vaultTypeSchema = z.enum(VAULT_TYPE);
@@ -584,4 +594,6 @@ export const ENUMS = Object.freeze({
   chat_kind: CHAT_KIND,
   chat_role: CHAT_ROLE,
   message_kind: MESSAGE_KIND,
+  chat_request_kind: CHAT_REQUEST_KIND,
+  chat_request_status: CHAT_REQUEST_STATUS,
 });

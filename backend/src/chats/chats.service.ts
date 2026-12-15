@@ -200,26 +200,33 @@ export class ChatsService {
       ),
     );
     const row = opened.rows[0];
-    // Unknown, not reachable (D-18) or yourself: the same 404, so the endpoint
-    // cannot be used to find out who has an account.
+    // Unknown or yourself: 404. A live account the caller may not message
+    // directly is 403 (raised by the function, D-19): send a chat request.
     if (!row) throw new NotFoundException();
     return { created: row.is_new, chat: await this.get(row.chat_id) };
   }
 
+  /**
+   * Family and connected people join at once; anyone else gets a group invite
+   * in their Requests (Backend-39) and sees nothing until they accept.
+   */
   async createGroup(dto: CreateGroupDto) {
-    const id = await chatErrors(() =>
+    const created = await chatErrors(() =>
       this.db.tx(async (tx) => {
         if (dto.avatarMediaId) await this.assertAvatar(tx, dto.avatarMediaId);
-        const created = await tx.execute<{ id: string }>(sql`
-          SELECT app_chat_create_group(${dto.title}, ${uuidArray(dto.memberIds)}::uuid[],
-                                       ${dto.avatarMediaId ?? null}::uuid) AS id
+        const result = await tx.execute<{
+          chat_id: string; added: string[]; invited: string[]; invite_ids: string[];
+        }>(sql`
+          SELECT * FROM app_chat_create_group(${dto.title}, ${uuidArray(dto.memberIds)}::uuid[],
+                                              ${dto.avatarMediaId ?? null}::uuid)
         `);
-        return created.rows[0]!.id;
+        return result.rows[0]!;
       }),
     );
-    const chat = await this.get(id);
-    this.publishUpdate(id, chat.members.map((m) => m.id));
-    return chat;
+    const chat = await this.get(created.chat_id);
+    this.publishUpdate(created.chat_id, chat.members.map((m) => m.id));
+    this.publishInvites(created.chat_id, created.invited, created.invite_ids);
+    return { ...chat, addedIds: created.added, invitedIds: created.invited };
   }
 
   async updateGroup(chatId: string, dto: UpdateGroupDto) {
@@ -238,17 +245,23 @@ export class ChatsService {
     return chat;
   }
 
+  /**
+   * `added` stays the count (Backend-36); `addedIds` joined now, `invitedIds`
+   * got (or already had) a group invite (Backend-39).
+   */
   async addMembers(chatId: string, dto: AddMembersDto) {
-    const added = await chatErrors(() =>
+    const result = await chatErrors(() =>
       this.db.tx((tx) =>
-        tx.execute<{ n: number }>(sql`
-          SELECT app_chat_add_members(${chatId}, ${uuidArray(dto.userIds)}::uuid[]) AS n
+        tx.execute<{ added: string[]; invited: string[]; new_invited: string[]; invite_ids: string[] }>(sql`
+          SELECT * FROM app_chat_add_members(${chatId}, ${uuidArray(dto.userIds)}::uuid[])
         `),
       ),
     );
+    const row = result.rows[0]!;
     const chat = await this.get(chatId);
     this.publishUpdate(chatId, chat.members.map((m) => m.id));
-    return { added: Number(added.rows[0]?.n ?? 0), chat };
+    this.publishInvites(chatId, row.new_invited, row.invite_ids);
+    return { added: row.added.length, addedIds: row.added, invitedIds: row.invited, chat };
   }
 
   /** Remove someone (admin), or leave (`userId` = the caller). */
@@ -687,6 +700,23 @@ export class ChatsService {
 
   private publishUpdate(chatId: string, userIds: string[]) {
     this.events.publish({ type: 'chat.updated', chatId, userIds });
+  }
+
+  /** New group invites, one event each (`invitees[i]` got `requestIds[i]`). */
+  private publishInvites(chatId: string, invitees: string[], requestIds: string[]) {
+    const from = ActorContext.userId() ?? '';
+    invitees.forEach((userId, i) => {
+      const requestId = requestIds[i];
+      if (!requestId) return;
+      this.events.publish({
+        type: 'chat_request.created',
+        userIds: [userId],
+        requestId,
+        kind: 'group',
+        fromUserId: from,
+        chatId,
+      });
+    });
   }
 
   /** A broken avatar or attachment is a missing picture, not a failed screen. */

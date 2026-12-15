@@ -78,11 +78,11 @@ services:
     image: redis:7-alpine
     container_name: mm-redis
     restart: unless-stopped
-    command: [redis-server, --save, , --appendonly, no]
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
     ports:
-      - 6379:6379
+      - '6379:6379'
     healthcheck:
-      test: [CMD, redis-cli, ping]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 10

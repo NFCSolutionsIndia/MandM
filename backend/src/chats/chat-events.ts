@@ -28,7 +28,25 @@ export type ChatEvent =
     }
   | { type: 'chat.updated'; chatId: string; userIds: string[] }
   | { type: 'typing'; chatId: string; userIds: string[]; userId: string; expiresInMs: number }
-  | { type: 'presence'; userIds: string[]; userId: string; online: boolean; lastSeenAt: string | null };
+  | { type: 'presence'; userIds: string[]; userId: string; online: boolean; lastSeenAt: string | null }
+  /** Backend-39: to the recipient. The app refreshes Requests and the badge. */
+  | {
+      type: 'chat_request.created';
+      userIds: string[];
+      requestId: string;
+      kind: 'direct' | 'group';
+      fromUserId: string;
+      chatId: string | null;
+    }
+  /** Backend-39: to the sender, when the recipient accepts. */
+  | {
+      type: 'chat_request.accepted';
+      userIds: string[];
+      requestId: string;
+      kind: 'direct' | 'group';
+      byUserId: string;
+      chatId: string;
+    };
 
 export type ChatEventListener = (event: ChatEvent) => void | Promise<void>;
 

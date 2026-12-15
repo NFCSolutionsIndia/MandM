@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { DbService } from '../db/db.service.js';
-import { chatPushMessage } from '../worker/chat-push.handler.js';
+import { chatPushMessage, chatRequestPushMessage } from '../worker/chat-push.handler.js';
 import { CHAT_EVENTS_CHANNEL, ChatEvents, type ChatEvent } from './chat-events.js';
 import type { ChatRedis } from './chat-redis.js';
 import { DELETED_TEXT, previewText, systemText, type NameOf } from './chat-text.js';
@@ -11,7 +11,9 @@ import {
   muteSchema,
   openDirectSchema,
   sendMessageSchema,
+  userSearchSchema,
 } from './chats.dto.js';
+import { RateLimiter } from './rate-limiter.js';
 import { PresenceService } from './presence.service.js';
 
 const ME = '00000000-0000-7000-8000-000000000001';
@@ -199,5 +201,59 @@ describe('presence without Redis (Backend-37)', () => {
       { type: 'presence', userIds: [ASHA], userId: ME, online: false, lastSeenAt: '2026-12-11T10:05:00.000Z' },
     ]);
     presence.onModuleDestroy();
+  });
+});
+
+describe('chat requests (Backend-39)', () => {
+  it('words the new system messages', () => {
+    expect(systemText({ action: 'joined', actorId: RAVI }, nameOf)).toBe('Ravi joined');
+    expect(systemText({ action: 'accepted', actorId: ME }, nameOf)).toBe('You accepted the chat request');
+  });
+
+  it('searches by at least two characters, ignoring a leading @ and case', () => {
+    expect(userSearchSchema.parse({ q: '  @Asha_K ' })).toMatchObject({ q: 'asha_k', limit: 20 });
+    expect(userSearchSchema.safeParse({ q: '@a' }).success).toBe(false);
+    expect(userSearchSchema.safeParse({ q: 'ab', limit: 51 }).success).toBe(false);
+  });
+
+  const req = {
+    kind: 'direct' as const,
+    status: 'open',
+    hidden_by_recipient: false,
+    from_name: 'Asha',
+    to_name: 'Ravi',
+    chat_title: null,
+    chat_id: null,
+  };
+
+  it('pushes a new request to the recipient, unless they deleted it', () => {
+    expect(chatRequestPushMessage(req, 'created')).toEqual({
+      title: 'Asha wants to chat',
+      body: 'Accept to start chatting',
+      link: 'mm://chat-requests',
+      collapseKey: 'chat-requests',
+    });
+    expect(chatRequestPushMessage({ ...req, hidden_by_recipient: true }, 'created')).toBeNull();
+    expect(chatRequestPushMessage({ ...req, status: 'cancelled' }, 'created')).toBeNull();
+    expect(
+      chatRequestPushMessage({ ...req, kind: 'group', chat_title: 'Cousins', chat_id: CHAT }, 'created')?.title,
+    ).toBe('Asha invited you to Cousins');
+  });
+
+  it('tells the sender when a direct request is accepted, not for group invites', () => {
+    const accepted = { ...req, status: 'accepted', chat_id: CHAT };
+    expect(chatRequestPushMessage(accepted, 'accepted')).toMatchObject({
+      title: 'Ravi accepted your request',
+      link: `mm://chats/${CHAT}`,
+    });
+    expect(chatRequestPushMessage({ ...accepted, kind: 'group' }, 'accepted')).toBeNull();
+  });
+
+  it('rate-limits per key in a window without Redis', async () => {
+    const limiter = new RateLimiter({ pub: null } as unknown as ChatRedis);
+    const hits = [];
+    for (let i = 0; i < 4; i++) hits.push(await limiter.hit('search:me', 3, 60));
+    expect(hits).toEqual([true, true, true, false]);
+    expect(await limiter.hit('search:other', 3, 60)).toBe(true);
   });
 });

@@ -123,3 +123,107 @@ export function chatPushMessage(m: MessageRow): PushMessage {
     collapseKey: `chat-${m.conversation_id}`,
   };
 }
+
+type RequestPushRow = {
+  id: string;
+  kind: 'direct' | 'group';
+  status: string;
+  hidden_by_recipient: boolean;
+  from_user: string;
+  to_user: string;
+  from_name: string | null;
+  to_name: string | null;
+  chat_title: string | null;
+  chat_id: string | null;
+};
+
+/**
+ * Push for chat requests (Backend-39), queued by the `app_chat_request*`
+ * functions in the same transaction as the change:
+ *
+ *   created   → the recipient: "Asha wants to chat" / "Asha invited you to Cousins"
+ *   accepted  → the sender of a direct request: "Ravi accepted your request"
+ *
+ * Checked again when it runs: a request the recipient has deleted or that was
+ * cancelled meanwhile sends nothing. Deleting never queues anything (D-19).
+ */
+@Injectable()
+export class ChatRequestPushHandler {
+  private readonly logger = new Logger(ChatRequestPushHandler.name);
+
+  constructor(
+    private readonly db: DbService,
+    private readonly push: PushService,
+  ) {}
+
+  async handle(job: ClaimedJob): Promise<void> {
+    const { requestId, event } = job.payload;
+    if (typeof requestId !== 'string' || (event !== 'created' && event !== 'accepted')) {
+      this.logger.warn(`chat_invite_push job ${job.id} has a bad payload`);
+      return;
+    }
+
+    const row = await this.db.workerTx(async (tx) => {
+      const r = await tx.execute<RequestPushRow>(sql`
+        SELECT r.id, r.kind, r.status, r.hidden_by_recipient, r.from_user, r.to_user,
+               fu.name AS from_name, tu.name AS to_name,
+               c.title AS chat_title,
+               COALESCE(r.chat_id, dc.id) AS chat_id
+          FROM chat_requests r
+          JOIN users fu ON fu.id = r.from_user AND fu.deleted_at IS NULL
+          JOIN users tu ON tu.id = r.to_user AND tu.deleted_at IS NULL
+          LEFT JOIN conversations c ON c.id = r.chat_id
+          LEFT JOIN conversations dc
+            ON r.kind = 'direct'
+           AND dc.direct_key = least(r.from_user::text, r.to_user::text) || ':'
+                               || greatest(r.from_user::text, r.to_user::text)
+         WHERE r.id = ${requestId}
+      `);
+      return r.rows[0] ?? null;
+    });
+
+    const message = row ? chatRequestPushMessage(row, event) : null;
+    if (!row || !message) return;
+
+    const target = event === 'created' ? row.to_user : row.from_user;
+    try {
+      const s = await this.push.sendToUser(target, message);
+      this.logger.log(`chat request push ${event} for ${requestId}: ${s.sent} sent`);
+    } catch (error) {
+      this.logger.warn(`chat request push for ${requestId} failed: ${(error as Error).message}`);
+    }
+  }
+}
+
+/** What a chat request notification says, or null when none is due. Exported for tests. */
+export function chatRequestPushMessage(
+  r: Pick<RequestPushRow, 'kind' | 'status' | 'hidden_by_recipient' | 'from_name' | 'to_name' | 'chat_title' | 'chat_id'>,
+  event: 'created' | 'accepted',
+): PushMessage | null {
+  if (event === 'created') {
+    if (r.status !== 'open' || r.hidden_by_recipient) return null;
+    const from = r.from_name ?? 'Someone';
+    return r.kind === 'group'
+      ? {
+          title: `${from} invited you to ${r.chat_title ?? 'a group'}`,
+          body: 'Accept to join the group',
+          link: 'mm://chat-requests',
+          collapseKey: 'chat-requests',
+        }
+      : {
+          title: `${from} wants to chat`,
+          body: 'Accept to start chatting',
+          link: 'mm://chat-requests',
+          collapseKey: 'chat-requests',
+        };
+  }
+  // Accepted: the sender of a direct request hears about it; a group already
+  // shows "Ravi joined" to its members.
+  if (r.kind !== 'direct' || r.status !== 'accepted' || !r.chat_id) return null;
+  return {
+    title: `${r.to_name ?? 'Someone'} accepted your request`,
+    body: 'Say hello',
+    link: `mm://chats/${r.chat_id}`,
+    collapseKey: `chat-${r.chat_id}`,
+  };
+}

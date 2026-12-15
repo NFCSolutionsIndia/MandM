@@ -96,15 +96,34 @@ function vaultBranch(
   const keyset = after
     ? sql`AND (${AT('a')}, a.id) < (${after[0]}::timestamptz, ${after[1]}::uuid)`
     : sql``;
-  return sql`
+  const columns = sql`
     SELECT a.id, a.kind, a.storage_key, a.thumb_key, a.poster_key,
            a.width, a.height, a.duration_ms, a.captured_at, a.created_at,
            m.id AS memory_id, m.title AS memory_title,
            NULL::uuid AS capsule_id, NULL::varchar AS capsule_title,
-           'vault'::text AS origin
-      ${mediaHubFilter(kinds, sentOnly)}
-       ${keyset}
-     ${limit === null ? sql`` : sql`ORDER BY ${AT('a')} DESC, a.id DESC LIMIT ${limit}`}`;
+           'vault'::text AS origin`;
+  if (limit === null) {
+    return sql`${columns} ${mediaHubFilter(kinds, sentOnly)} ${keyset}`;
+  }
+  // A page: each vault newest-first through ix_media_hub (0039), stopping
+  // after `limit`, so the row policies are asked about a page of files per
+  // vault rather than every file in it. The caller sorts the vaults' pages
+  // together and keeps the first `limit`.
+  return sql`
+    SELECT x.* FROM ${MY_VAULTS} v
+    CROSS JOIN LATERAL (
+      ${columns}
+        FROM media_assets a
+        JOIN memories m ON m.id = a.memory_id AND m.deleted_at IS NULL
+       WHERE a.vault_id = v.vault_id
+         AND a.purpose = 'memory'
+         AND a.deleted_at IS NULL
+         AND a.kind IN (${sql.join(kinds.map((k) => sql`${k}`), sql`, `)})
+         ${sentOnly ? SENT_MEMORY : sql``}
+         ${keyset}
+       ORDER BY ${AT('a')} DESC, a.id DESC
+       LIMIT ${limit}
+    ) x`;
 }
 
 /**
@@ -256,12 +275,25 @@ export class MediaHubService {
 
   /** `{ total, photos, videos }`, by the same rules as the list. */
   async summary(source: Source = 'all') {
+    // The vault side is counted by app_media_hub_count() (0039), which checks
+    // the caller's vaults once instead of asking the row policies about every
+    // file; the received side is small and uses the list's own rows.
+    const vaultSide =
+      source === 'received'
+        ? sql`SELECT 0::bigint AS photos, 0::bigint AS videos`
+        : sql`SELECT photos, videos FROM app_media_hub_count(${source === 'sent'})`;
+    const receivedSide =
+      source === 'sent'
+        ? sql`SELECT 0::bigint AS photos, 0::bigint AS videos`
+        : sql`SELECT count(*) FILTER (WHERE s.kind = 'image') AS photos,
+                     count(*) FILTER (WHERE s.kind = 'video') AS videos
+                FROM (${receivedBranch(KINDS.all, source === 'all', null)}) s`;
+
     const result = await this.db.tx(async (tx) => {
       await tx.execute(NO_JIT);
       return tx.execute<{ photos: string; videos: string }>(sql`
-        SELECT count(*) FILTER (WHERE s.kind = 'image') AS photos,
-               count(*) FILTER (WHERE s.kind = 'video') AS videos
-          FROM (${sourceRows(source, KINDS.all, null)}) s
+        SELECT sum(t.photos) AS photos, sum(t.videos) AS videos
+          FROM (${vaultSide} UNION ALL ${receivedSide}) t
       `);
     });
     const photos = Number(result.rows[0]?.photos ?? 0);

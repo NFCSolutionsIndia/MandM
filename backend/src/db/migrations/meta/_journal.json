@@ -267,6 +267,20 @@
       "when": 1797011332449,
       "tag": "0037_chat_media",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797339682805,
+      "tag": "0038_chat_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797339683805,
+      "tag": "0039_media_hub_speed",
+      "breakpoints": true
     }
   ]
 }

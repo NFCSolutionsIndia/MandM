@@ -12,7 +12,13 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
-import { CHAT_KIND, CHAT_ROLE, MESSAGE_KIND } from '../../shared/enums.js';
+import {
+  CHAT_KIND,
+  CHAT_REQUEST_KIND,
+  CHAT_REQUEST_STATUS,
+  CHAT_ROLE,
+  MESSAGE_KIND,
+} from '../../shared/enums.js';
 import { mediaAssets } from './archive.js';
 import {
   createdAt,
@@ -160,4 +166,67 @@ export const messageHidden = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ name: 'pk_message_hidden', columns: [t.userId, t.messageId] })],
+).enableRLS();
+
+/**
+ * Chat requests (Backend-39, D-19): anyone can find anyone by username, but a
+ * chat with someone who is not family or already connected starts only when
+ * they accept. `kind = group` is an invite into a group (`chat_id`).
+ *
+ * At most one OPEN direct request per pair of people, whichever way round
+ * (a request back accepts the open one), and one open invite per person per
+ * group. Written only by the `app_chat_request*` functions (0038).
+ */
+export const chatRequests = pgTable(
+  'chat_requests',
+  {
+    id: uuidPk(),
+    kind: enumColumn('kind', CHAT_REQUEST_KIND).notNull(),
+    fromUser: uuidRef('from_user')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toUser: uuidRef('to_user')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Group invites only. */
+    chatId: uuidRef('chat_id').references(() => conversations.id, { onDelete: 'cascade' }),
+    status: enumColumn('status', CHAT_REQUEST_STATUS).notNull().default('open'),
+    /** The recipient pressed Delete: gone from their Requests, still open for the sender. */
+    hiddenByRecipient: boolean('hidden_by_recipient').notNull().default(false),
+    createdAt: createdAt(),
+    decidedAt: utcTimestamp('decided_at'),
+  },
+  (t) => [
+    uniqueIndex('ux_chat_requests_open_pair')
+      .on(sql`least(${t.fromUser}, ${t.toUser})`, sql`greatest(${t.fromUser}, ${t.toUser})`)
+      .where(sql`${t.kind} = 'direct' AND ${t.status} = 'open'`),
+    uniqueIndex('ux_chat_requests_open_invite')
+      .on(t.chatId, t.toUser)
+      .where(sql`${t.kind} = 'group' AND ${t.status} = 'open'`),
+    index('ix_chat_requests_to').on(t.toUser, t.createdAt),
+    index('ix_chat_requests_from').on(t.fromUser, t.createdAt),
+    check('ck_chat_requests_kind', sql.raw(enumCheck('kind', CHAT_REQUEST_KIND))),
+    check('ck_chat_requests_status', sql.raw(enumCheck('status', CHAT_REQUEST_STATUS))),
+    check('ck_chat_requests_group', sql`(${t.kind} = 'group') = (${t.chatId} IS NOT NULL)`),
+    check('ck_chat_requests_self', sql`${t.fromUser} <> ${t.toUser}`),
+  ],
+).enableRLS();
+
+/** Two people who accepted a chat request (Backend-39): they may chat directly. `user_a < user_b`. */
+export const chatConnections = pgTable(
+  'chat_connections',
+  {
+    userA: uuidRef('user_a')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userB: uuidRef('user_b')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'pk_chat_connections', columns: [t.userA, t.userB] }),
+    index('ix_chat_connections_b').on(t.userB),
+    check('ck_chat_connections_order', sql`${t.userA} < ${t.userB}`),
+  ],
 ).enableRLS();

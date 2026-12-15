@@ -115,3 +115,33 @@ export type SendMessageDto = z.infer<typeof sendMessageSchema>;
 export type PointerDto = z.infer<typeof pointerSchema>;
 export type DeleteMessageDto = z.infer<typeof deleteMessageSchema>;
 export type ContactsDto = z.infer<typeof contactsSchema>;
+
+// ─── Backend-39: username search and chat requests ──────────────────────────
+
+/** Searches per user per minute (anti-scraping, Backend-39). */
+export const SEARCH_LIMIT = { requests: 60, seconds: 60 } as const;
+
+/** `?q=` at least 2 characters; a leading `@` is ignored. */
+export const userSearchSchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .transform((q) => q.replace(/^@+/, '').toLowerCase())
+    .pipe(z.string().min(2, 'type at least 2 characters').max(30)),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().max(200).optional(),
+});
+
+export const createChatRequestSchema = z.object({ userId: uuid });
+
+export const CHAT_REQUEST_BOXES = ['incoming', 'sent'] as const;
+
+export const listChatRequestsSchema = z.object({
+  box: z.enum(CHAT_REQUEST_BOXES).default('incoming'),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().max(500).optional(),
+});
+
+export type UserSearchDto = z.infer<typeof userSearchSchema>;
+export type CreateChatRequestDto = z.infer<typeof createChatRequestSchema>;
+export type ListChatRequestsDto = z.infer<typeof listChatRequestsSchema>;

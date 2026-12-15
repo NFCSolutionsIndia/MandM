@@ -34,6 +34,10 @@ export function systemText(meta: SystemMeta | null | undefined, nameOf: NameOf):
       return `${actor} changed the group name`;
     case 'photo':
       return `${actor} changed the group photo`;
+    case 'joined':
+      return `${actor} joined`;
+    case 'accepted':
+      return `${actor} accepted the chat request`;
     default:
       return 'Group updated';
   }
