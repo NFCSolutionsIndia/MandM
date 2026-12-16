@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { REPORT_REASON } from '../shared/enums.js';
+
 /** D-18 default: how long after sending a message may be deleted for everyone. */
 export const DELETE_FOR_EVERYONE_WINDOW = '1 hour';
 
@@ -168,3 +170,23 @@ export const listChatRequestsSchema = z.object({
 export type UserSearchDto = z.infer<typeof userSearchSchema>;
 export type CreateChatRequestDto = z.infer<typeof createChatRequestSchema>;
 export type ListChatRequestsDto = z.infer<typeof listChatRequestsSchema>;
+
+// ─── Backend-42: block and report ───────────────────────────────────────────
+
+/** `GET /users/me/blocked?cursor=&limit=`. */
+export const blockedListSchema = z.object({
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+/** `POST /users/{id}/report { reason, note?, block? }`. */
+export const reportUserSchema = z
+  .object({
+    reason: z.enum(REPORT_REASON),
+    note: z.string().trim().max(500).optional(),
+    block: z.boolean().default(false),
+  })
+  .strict();
+
+export type BlockedListDto = z.infer<typeof blockedListSchema>;
+export type ReportUserDto = z.infer<typeof reportUserSchema>;

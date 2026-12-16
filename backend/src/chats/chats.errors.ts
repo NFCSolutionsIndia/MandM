@@ -23,6 +23,8 @@ export async function chatErrors<T>(fn: () => Promise<T>): Promise<T> {
         throw new BadRequestException({ message: 'Validation failed', errors: [{ field: fieldOf(message), message }] });
       case 'MM403':
         throw new ForbiddenException(message);
+      case 'MMB03':
+        throw chatBlocked();
       case 'MM409':
         throw new ConflictException(message);
       case 'MM429':
@@ -34,6 +36,18 @@ export async function chatErrors<T>(fn: () => Promise<T>): Promise<T> {
         rethrowAsHttp(error);
     }
   }
+}
+
+/**
+ * Backend-42: a block between the two people, either way. The same answer
+ * whichever of them blocked, so the app can show its own wording.
+ */
+export function chatBlocked(): ForbiddenException {
+  return new ForbiddenException({
+    statusCode: HttpStatus.FORBIDDEN,
+    code: 'chat_blocked',
+    message: 'You cannot message this person',
+  });
 }
 
 function messageOf(error: unknown): string {

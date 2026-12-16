@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /chats/{id}/info — blocked"
+description: "blocked.byMe: show \"You blocked this contact. Tap to unblock.\" blocked.byThem: their photo, About, online and last seen are null."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/info"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-info — blocked.resources/examples
+order: 6000

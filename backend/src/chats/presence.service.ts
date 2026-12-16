@@ -150,6 +150,8 @@ export class PresenceService implements OnModuleDestroy {
             JOIN conversation_members other ON other.conversation_id = mine.conversation_id
            WHERE mine.user_id = ${userId} AND mine.left_at IS NULL
              AND other.left_at IS NULL AND other.user_id <> ${userId}
+             -- Backend-42: no presence either way between blocked people.
+             AND NOT app_chat_blocked(other.user_id)
         `);
         const at = seen.rows[0]?.at ?? null;
         return {

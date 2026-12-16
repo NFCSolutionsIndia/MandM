@@ -19,6 +19,8 @@ import {
   CHAT_REQUEST_STATUS,
   CHAT_ROLE,
   MESSAGE_KIND,
+  REPORT_REASON,
+  REPORT_STATUS,
 } from '../../shared/enums.js';
 import { mediaAssets } from './archive.js';
 import {
@@ -235,5 +237,61 @@ export const chatConnections = pgTable(
     primaryKey({ name: 'pk_chat_connections', columns: [t.userA, t.userB] }),
     index('ix_chat_connections_b').on(t.userB),
     check('ck_chat_connections_order', sql`${t.userA} < ${t.userB}`),
+  ],
+).enableRLS();
+
+/**
+ * Blocking (Backend-42, D-22 defaults). The blocked person cannot write to the
+ * blocker in their direct chat, send them a chat request or add them to a
+ * group, and no longer sees their photo, About, online or last seen. Neither
+ * gets typing or presence events from the other. Groups both are already in
+ * are unchanged. Read and written by the blocker only (0041), and through the
+ * `app_user_block*` functions.
+ */
+export const userBlocks = pgTable(
+  'user_blocks',
+  {
+    blockerId: uuidRef('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: uuidRef('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'pk_user_blocks', columns: [t.blockerId, t.blockedId] }),
+    index('ix_user_blocks_blocked').on(t.blockedId),
+    check('ck_user_blocks_not_self', sql`${t.blockerId} <> ${t.blockedId}`),
+  ],
+).enableRLS();
+
+/**
+ * A report of abuse (Backend-42), with the last messages the reported person
+ * sent the reporter in their direct chat. Users can write one (through
+ * `app_user_report`) but never read any back; an admin screen comes later.
+ */
+export const userReports = pgTable(
+  'user_reports',
+  {
+    id: uuidPk(),
+    reporterId: uuidRef('reporter_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reportedId: uuidRef('reported_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: enumColumn('reason', REPORT_REASON).notNull(),
+    note: varchar('note', { length: 500 }),
+    /** Up to 5 messages, newest first; the rows themselves stay in `messages`. */
+    messageIds: uuid('message_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    status: enumColumn('status', REPORT_STATUS).notNull().default('open'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('ix_user_reports_open').on(t.createdAt).where(sql`${t.status} = 'open'`),
+    index('ix_user_reports_reported').on(t.reportedId),
+    check('ck_user_reports_reason', sql.raw(enumCheck('reason', REPORT_REASON))),
+    check('ck_user_reports_status', sql.raw(enumCheck('status', REPORT_STATUS))),
   ],
 ).enableRLS();

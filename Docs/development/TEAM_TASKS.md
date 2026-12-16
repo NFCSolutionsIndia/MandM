@@ -144,6 +144,7 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 13   | Chats: `conversations`, `conversation_members`, `messages`, `message_hidden` with RLS by membership window; `media_assets.purpose` gains `chat` | Akshara         | Backend-36, 37, 38 | `0036_chats` (tables, policies, `app_chat_*` functions; receipts are per-member read/delivered pointers, not a receipts table) and `0037_chat_media` (`media_assets.conversation_id`, `purpose = chat`, `media_read` for chat files, `chat_push` jobs, worker read policies, `app_chat_touch_seen()`), not yet merged (after 0035). Needs the database reviewer (new tables and policies) |
 | 14   | Chat requests: `chat_requests`, `chat_connections` (no API read access: functions only), `app_chat_request*`, `app_user_search()` with a byte-wise username index; groups invite people who are not allowed; `app_chat_can_reach` follows D-19 | Akshara         | Backend-39    | `0038_chat_requests`, not yet merged (after 0037). New tables and functions; drops and re-creates `app_chat_create_group` / `app_chat_add_members` with new return types. Needs the database reviewer |
 | 15   | Chat info: `users.about` / `about_updated_at`, `messages.links` (filled by a trigger, backfilled), trigram index on `messages.body`, `app_chat_contact()`, `app_chat_common_groups()`, `app_chat_search()` | Akshara         | Backend-41    | `0040_chat_info`, not yet merged (after 0039). Links come from ONE SQL function, `app_chat_links(body)`, used by the `BEFORE INSERT OR UPDATE OF body` trigger and the backfill, so delete for everyone (body set to NULL) clears them too. `ix_messages_body_trgm` is built inside the migration (no CONCURRENTLY): time it on a copy of staging. `app_chat_search()` reads the caller's window once and plans each search for its words (EXECUTE): 50,000 messages, rare word 12 ms, a word in every message 13 ms; the same query under the row policy took ~1 s. Needs the database reviewer |
+| 15a  | Blocking and reports: `user_blocks` (blocker reads own rows only), `user_reports` (no API read), `app_user_block` / `unblock` / `blocked_list` / `report`; `app_chat_can_reach`, `app_chat_request`, `app_chat_request_accept`, `app_chat_create_group`, `app_chat_add_members`, `app_user_search` and `app_chat_contact` learn about blocks | Akshara         | Backend-42    | `0041_user_blocks`, not yet merged (after 0040). The changed functions are copied from 0038/0040 and patched only where blocking changes them. New SQLSTATE MMB03 → 403 `{ code: "chat_blocked" }`. Needs the database reviewer |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
@@ -1829,6 +1830,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-39 | UserStory-14 | Chats: username search, chat requests, group invites    | Akshara | Normal   |    14:00 | todo       | Backend-36, Backend-37 (D-19 decided) |
 | Backend-40 | UserStory-15 | Update profile API (`PATCH /users/me`)                  | Akshara | Normal   |    06:00 | in review  | —                                     |
 | Backend-41 | UserStory-16 | Chats: contact info, About, media/links/docs, search in chat, jump to | Akshara | Normal | — | in review | DB review (slot 15) |
+| Backend-42 | UserStory-16 | Users: block, unblock, blocked list, report             | Akshara | Normal   | — | in review  | D-22 (built on its defaults), DB review (slot 15a) |
 | Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
 | Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
 | Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
@@ -3500,6 +3502,73 @@ Migration slot 15, needs the database reviewer (new columns, backfill, index).
 
 ---
 
+#### Backend-42 · Users: block and unblock, list blocked people, report a user
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-42] Users: block and unblock, list blocked people, report a user with recent messages` | Akshara Peraka | Normal | — | `backend,users,chat,safety` |
+
+Mantis 0032997. **Built on the D-22 defaults; D-22 is not decided yet.**
+
+**Description**
+
+```text
+Goal
+Now that anyone can find anyone by username (D-19), a user can stop someone from reaching them and
+report abuse.
+
+API
+POST   /users/{id}/block   -> 204 (idempotent; yourself 400, unknown 404)
+DELETE /users/{id}/block   -> 204 (idempotent)
+GET    /users/me/blocked?cursor=&limit=50 -> { items: [ { id, name, username, avatarUrl, blockedAt } ], nextCursor }
+POST   /users/{id}/report { reason: spam | harassment | inappropriate | other, note? (<= 500), block? }
+       -> 201 { id, blocked }; the last 5 messages they sent me in our direct chat are attached;
+          20 reports an hour at most (429).
+
+What a block does (either way unless said)
+- No messages in the direct chat: 403 { code: "chat_blocked" }, for both people.
+- No chat request (403) and no accepting one; no direct chat (403).
+- Not added to or invited into a new group, or added to an existing one: left out silently.
+  Groups both are already in are unchanged.
+- The blocked person no longer sees the blocker's photo, About, online or last seen (chat list,
+  group members, contact info, search).
+- The blocker no longer finds the blocked person in search; the blocked person still finds the
+  blocker (no photo) and "Request" fails.
+- New chat contacts leave the other person out.
+- No typing or presence events either way.
+- On block: their open request to me is hidden (they still see "Requested"); mine to them is cancelled.
+- GET /chats/{id}/info: blocked { byMe, byThem } (byMe: "You blocked this contact. Tap to unblock.").
+- Unblock restores everything; nothing is re-delivered (nothing was sent).
+- Block, unblock and report are audit-logged.
+
+Data: migration slot 15a (0041_user_blocks), see §4.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. B: POST /users/{A}/block. A: POST /chats/{id}/messages -> 403 chat_blocked.
+2. A: POST /chat-requests { userId: B } -> 403. A creates a group with B -> B is not added.
+3. A: GET /chats/{id}/info -> B's about/avatar/lastSeen null.
+4. B: GET /users/me/blocked -> A. DELETE /users/{A}/block -> A can message again.
+5. B: POST /users/{A}/report { reason: spam, block: true } -> 201, A is blocked.
+```
+
+**Additional Information**
+
+```text
+Built: backend/src/chats/blocks.service.ts + blocks.controller.ts, block rules in chats.service.ts,
+chat-info.service.ts, presence.service.ts and chat.gateway.ts; migration 0041_user_blocks;
+e2e backend/test/blocks.e2e-spec.ts (26 cases); Postman folder "1l · Mobile API — block and report (Backend-42)".
+To confirm in D-22: the blocker also cannot write in the chat (WhatsApp-style "unblock to send"),
+blocks apply both ways for requests and groups, the blocked person gets the same 403 as anyone.
+Status (Backend-45) will hide the blocker's Status when it exists.
+Depends on: Backend-39, Backend-41. Migration slot 15a, needs the database reviewer.
+[UserStory-16]
+```
+
+---
+
 ### Carried-over stories (from #2611.02)
 
 The tasks under these stories already exist in the portal with their old IDs (BE-02, BE-09, BE-14, BE-16, BE-17, MOB-02). Their cards stay in §5. Move those tickets to MandM-Release-2 in the portal; do not create them again.
@@ -4436,3 +4505,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-15 | **Find people and chat requests, like Instagram.** New story **UserStory-14** with **Backend-39** user search by username, chat requests (send, accept, delete, cancel), group invites (14:00, Akshara Peraka) and **Mobile-24** Find people, Requests and group invites (16:00, owner not yet assigned). New decision **D-19**, decided by the lead: anyone can find anyone by username; outside shared vaults only a request, with no message, and chatting starts after Accept; family chats directly as before; a request not accepted stays open and the sender is never told; one open request per pair. Migration slot 14 reserved. To confirm: groups "like Instagram" (strangers get an invite), re-sending after cancelling, blocking/reporting. Backend total 228:00 → 242:00, mobile total 132:00 → 148:00. |
 | 2026-12-16 | **Update profile.** New story **UserStory-15** (edit my name, profile photo, time zone and language) with **Backend-40** `PATCH /users/me` (06:00, Akshara Peraka; built, in review: no migration, 422 per field, audit-logged as `user.profile_updated`, `GET /users/me` gains `locale`) and **Mobile-25** Me → Edit profile (08:00, owner not yet assigned). Email and phone stay read-only (D-3); username keeps its own route. Backend total 242:00 → 248:00, mobile total 148:00 → 156:00. |
 | 2026-12-16 | **Backend-41 built (Mantis 0032996, UserStory-16):** About on the profile (`PATCH /users/me { about }`), `GET /chats/{id}/info` (contact info of a direct chat), `GET /chats/{id}/media?type=media\|links\|docs`, `GET /chats/{id}/messages/search`, and `GET /chats/{id}/messages?around=` (jump to). Migration slot 15: `0040_chat_info`. Docs list and `blocked` wait for Backend-43 and Backend-42. The ticket has no estimate, so totals are unchanged. |
+| 2026-12-16 | **Backend-42 built on the D-22 defaults (Mantis 0032997, UserStory-16):** `POST`/`DELETE /users/{id}/block`, `GET /users/me/blocked`, `POST /users/{id}/report` (last 5 messages attached, optional block). A block stops direct messages (403 `chat_blocked`), requests, group adds, search one way, and the photo/About/online/last seen and typing/presence. Migration slot 15a: `0041_user_blocks`. D-22 still to be decided by the lead. |

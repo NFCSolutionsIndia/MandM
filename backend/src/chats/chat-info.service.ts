@@ -105,6 +105,7 @@ export class ChatInfoService {
         user_id: string; name: string; username: string; avatar_key: string | null;
         avatar_thumb_key: string | null; about: string | null; about_updated_at: Date | string | null;
         last_seen_at: Date | string | null; deleted: boolean; relation: string;
+        blocked_by_me: boolean; blocked_by_them: boolean;
       }>(sql`SELECT * FROM app_chat_contact(${chatId}::uuid)`);
       const person = contact.rows[0];
       if (!person) throw new NotFoundException();
@@ -131,7 +132,9 @@ export class ChatInfoService {
     });
 
     const { person } = data;
-    const online = !person.deleted && (await this.presence.online([person.user_id])).has(person.user_id);
+    // Someone who blocked me (Backend-42) shows no online, like no photo or About.
+    const online = !person.deleted && !person.blocked_by_them
+      && (await this.presence.online([person.user_id])).has(person.user_id);
     const until = data.muted ? new Date(data.muted) : null;
     const muted = until !== null && until.getTime() > Date.now();
 
@@ -175,8 +178,8 @@ export class ChatInfoService {
           memberCount: Number(g.member_count),
         })),
       ),
-      // Blocking comes with Backend-42.
-      blocked: { byMe: false, byThem: false },
+      /** Backend-42. byMe: "You blocked this contact. Tap to unblock." */
+      blocked: { byMe: person.blocked_by_me, byThem: person.blocked_by_them },
     };
   }
 

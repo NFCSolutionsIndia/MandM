@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /users/me/blocked"
+description: "People I blocked, newest first. Pass nextCursor as cursor for the next page."
+url: "{{baseUrl}}/api/v1/users/me/blocked?limit=50"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -users-me-blocked.resources/examples
+order: 3000
