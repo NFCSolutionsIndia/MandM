@@ -1,0 +1,25 @@
+$kind: http-request
+name: "POST /statuses"
+description: "Post an update. photo / video: mediaId (your own unused Status upload) and an optional caption (700). text: text (1..700 characters; an emoji counts as one), background (teal green blue navy purple plum pink red orange amber brown charcoal; default teal), font (sans serif mono script bold; default sans). Idempotent on clientId (the same update comes back). expiresAt = createdAt + 24 h. 422 when the body does not fit its kind; 429 code status_limit after 30 updates in 24 hours."
+url: "{{baseUrl}}/api/v1/statuses"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "photo",
+      "mediaId": "{{assetId}}",
+      "caption": "Sunday lunch"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      const b = pm.response.json(); if (b.id) pm.collectionVariables.set('statusId', b.id);
+    language: text/javascript
+examples: ./.resources/POST -statuses.resources/examples
+order: 3000

@@ -1,0 +1,41 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/statuses"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "clientId": "{{$guid}}",
+        "kind": "photo",
+        "mediaId": "{{assetId}}",
+        "caption": "Sunday lunch"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0193a3a0-0000-7000-8000-000000000501",
+        "kind": "photo",
+        "url": "https://r2.example/status/photo?sig",
+        "thumbnailUrl": "https://r2.example/status/photo?sig",
+        "width": 1080,
+        "height": 1920,
+        "durationSeconds": null,
+        "text": null,
+        "background": null,
+        "font": null,
+        "caption": "Sunday lunch",
+        "createdAt": "2026-12-16T11:00:00.000Z",
+        "expiresAt": "2026-12-17T11:00:00.000Z",
+        "viewCount": 0
+      }
+order: 1000

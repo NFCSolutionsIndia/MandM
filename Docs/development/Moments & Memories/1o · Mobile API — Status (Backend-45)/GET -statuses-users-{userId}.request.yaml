@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /statuses/users/{userId}"
+description: "One person's live updates, for the full-screen viewer. 404 when they have none, or none I may see (not a contact, left out by \"except\", not in \"only\", blocked)."
+url: "{{baseUrl}}/api/v1/statuses/users/{{userId}}"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -statuses-users-{userId}.resources/examples
+order: 5000

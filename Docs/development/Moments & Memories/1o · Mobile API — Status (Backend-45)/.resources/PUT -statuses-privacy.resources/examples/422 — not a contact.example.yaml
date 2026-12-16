@@ -1,0 +1,34 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/statuses/privacy"
+  method: PUT
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "mode": "except",
+        "userIds": [
+          "0193a1b2-0000-7000-8000-000000000003"
+        ]
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Validation failed",
+        "errors": [
+          {
+            "field": "userIds",
+            "message": "not your contacts: 0193a1b2-0000-7000-8000-000000000009"
+          }
+        ]
+      }
+order: 2000

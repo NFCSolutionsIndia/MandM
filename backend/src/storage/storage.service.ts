@@ -142,6 +142,17 @@ export class StorageService {
     return `vault/${parts.vaultId}/chat/${parts.chatId}/asset/${parts.assetId}/${variant}`;
   }
 
+  /** A Status photo or video (Backend-45): `vault/<id>/status/<userId>/asset/<id>/<variant>`. */
+  statusKey(parts: {
+    vaultId: string;
+    userId: string;
+    assetId: string;
+    variant?: string;
+  }): string {
+    const variant = parts.variant ?? 'original';
+    return `vault/${parts.vaultId}/status/${parts.userId}/asset/${parts.assetId}/${variant}`;
+  }
+
   /**
    * The asset id back out of a key.
    *

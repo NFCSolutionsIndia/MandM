@@ -1,0 +1,3 @@
+$kind: collection
+description: "Backend-45 (D-20 defaults). 24-hour photo, video and text updates. Upload the file first with POST /uploads { purpose: \"status\", kind: image | video } (photo up to 16 MB; video up to 64 MB and 30 s — send durationMs on complete; longer is 422). Who sees an update is fixed when it is posted, from GET/PUT /statuses/privacy. An update is gone from every read the moment it expires; its file is removed by the status_cleanup job (every 15 minutes). Status files never appear in the Media Hub, timeline or search. viewed / allViewed / viewCount are false / 0 until Backend-46."
+order: 5998

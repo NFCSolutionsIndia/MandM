@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
   PayloadTooLargeException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
@@ -15,6 +16,8 @@ import { StorageService } from '../storage/storage.service.js';
 import {
   avatarMimeAllowed,
   chatMimeAllowed,
+  STATUS_UPLOAD,
+  statusMimeAllowed,
   type CreateMemoryDto,
   type StartUploadDto,
 } from './archive.dto.js';
@@ -22,13 +25,18 @@ import {
 /** What the app measured on the device, sent with `complete` (chat files, Backend-38). */
 export type ClientMeasurements = { width?: number; height?: number; durationMs?: number };
 
-type UploadPurpose = 'memory' | 'avatar' | 'chat';
+type UploadPurpose = 'memory' | 'avatar' | 'chat' | 'status';
 
 const purposeOf = (s: {
   intended_chat_id: string | null;
   intended_avatar_vault_id: string | null;
+  intended_status_vault_id: string | null;
 }): UploadPurpose =>
-  s.intended_chat_id !== null ? 'chat' : s.intended_avatar_vault_id !== null ? 'avatar' : 'memory';
+  s.intended_chat_id !== null
+    ? 'chat'
+    : s.intended_avatar_vault_id !== null
+      ? 'avatar'
+      : s.intended_status_vault_id !== null ? 'status' : 'memory';
 
 /**
  * Memories and their media.
@@ -164,11 +172,12 @@ export class ArchiveService {
         intended_memory_id: string | null;
         intended_avatar_vault_id: string | null;
         intended_chat_id: string | null;
+        intended_status_vault_id: string | null;
         storage_upload_id: string | null;
         status: string;
       }>(sql`
         SELECT id, intended_memory_id, intended_avatar_vault_id, intended_chat_id,
-               storage_upload_id, status
+               intended_status_vault_id, storage_upload_id, status
           FROM upload_sessions
          WHERE user_id = ${actor} AND client_id = ${body.clientId}
       `);
@@ -208,6 +217,9 @@ export class ArchiveService {
 
       if (body.purpose === 'avatar') {
         vaultId = await this.avatarVault(tx, body.vaultId);
+      } else if (body.purpose === 'status') {
+        // A Status file (Backend-45): the caller's own vault, as an avatar.
+        vaultId = await this.avatarVault(tx);
       } else if (body.purpose === 'chat') {
         // A chat file (Backend-38): only a current member may send one. It is
         // stored in the sender's own vault, which decides placement and quota.
@@ -233,10 +245,11 @@ export class ArchiveService {
             await tx.execute<{ id: string }>(sql`
               INSERT INTO upload_sessions
                 (id, user_id, client_id, intended_memory_id, intended_avatar_vault_id,
-                 intended_chat_id, filename, bytes_total, status, expires_at)
+                 intended_chat_id, intended_status_vault_id, filename, bytes_total, status, expires_at)
               VALUES (uuid_generate_v7(), ${actor}, ${body.clientId},
                       ${memoryId}, ${body.purpose === 'avatar' ? vaultId : null},
                       ${body.purpose === 'chat' ? body.chatId! : null},
+                      ${body.purpose === 'status' ? vaultId : null},
                       ${body.filename}, ${body.bytes},
                       'pending', now() + interval '24 hours')
               RETURNING id
@@ -271,7 +284,9 @@ export class ArchiveService {
           ? this.storage.key({ vaultId, memoryId, assetId, variant: 'original' })
           : body.purpose === 'chat'
             ? this.storage.chatKey({ vaultId, chatId: body.chatId!, assetId, variant: 'original' })
-            : this.storage.avatarKey({ vaultId, userId: actor!, assetId, variant: 'original' }));
+            : body.purpose === 'status'
+              ? this.storage.statusKey({ vaultId, userId: actor!, assetId, variant: 'original' })
+              : this.storage.avatarKey({ vaultId, userId: actor!, assetId, variant: 'original' }));
 
       await tx.execute(sql`
         UPDATE upload_sessions
@@ -323,13 +338,14 @@ export class ArchiveService {
         intended_memory_id: string | null;
         intended_avatar_vault_id: string | null;
         intended_chat_id: string | null;
+        intended_status_vault_id: string | null;
         storage_upload_id: string | null;
         bytes_total: string;
         status: string;
         filename: string;
       }>(sql`
         SELECT id, intended_memory_id, intended_avatar_vault_id, intended_chat_id,
-               storage_upload_id, bytes_total, status, filename
+               intended_status_vault_id, storage_upload_id, bytes_total, status, filename
           FROM upload_sessions
          WHERE id = ${uploadId} AND user_id = ${actor}
       `),
@@ -339,13 +355,14 @@ export class ArchiveService {
     if (
       !s ||
       !s.storage_upload_id ||
-      !(s.intended_memory_id || s.intended_avatar_vault_id || s.intended_chat_id)
+      !(s.intended_memory_id || s.intended_avatar_vault_id || s.intended_chat_id || s.intended_status_vault_id)
     ) {
       throw new NotFoundException('No such upload');
     }
 
     const isAvatar = s.intended_avatar_vault_id !== null;
     const isChat = s.intended_chat_id !== null;
+    const isStatus = s.intended_status_vault_id !== null;
 
     if (s.status === 'completed') {
       // Idempotent: the client retried a confirmation it had already made.
@@ -413,6 +430,26 @@ export class ArchiveService {
         errors: [{ field: 'contentType', message: `is not a ${kind} type a chat accepts` }],
       });
     }
+    /** A Status file (Backend-45): the type the store holds; a video at most 30 seconds (422). */
+    if (isStatus) {
+      if (!statusMimeAllowed(kind, mime)) {
+        throw new BadRequestException({
+          message: 'Validation failed',
+          errors: [{ field: 'contentType', message: `is not a ${kind} type a Status accepts` }],
+        });
+      }
+      if (kind === 'video' && (measured.durationMs === undefined || measured.durationMs > STATUS_UPLOAD.videoMaxMs)) {
+        throw new UnprocessableEntityException({
+          message: 'Validation failed',
+          errors: [{
+            field: 'durationMs',
+            message: measured.durationMs === undefined
+              ? 'a Status video needs its durationMs'
+              : 'a Status video may be at most 30 seconds',
+          }],
+        });
+      }
+    }
     if (!isChat && kind === 'document') {
       throw new BadRequestException({
         message: 'Validation failed',
@@ -429,7 +466,20 @@ export class ArchiveService {
       this.db.tx(async (tx) => {
       if (isChat) await this.assertChatMember(tx, s.intended_chat_id!);
 
-      const asset = isChat
+      const asset = isStatus
+        ? await tx.execute<{ id: string }>(sql`
+            -- A Status file (Backend-45): no memory, no chat; readable through
+            -- the status it is posted on (0044). Never in Media Hub or search.
+            INSERT INTO media_assets
+              (id, memory_id, purpose, vault_id, owner_id, kind, mime, bytes,
+               width, height, duration_ms, storage_key, checksum_sha256, transcode_status)
+            VALUES (${this.storage.assetIdFromKey(s.storage_upload_id!)}::uuid, NULL, 'status',
+                    ${s.intended_status_vault_id}, ${actor}, ${kind}, ${mime}, ${object.bytes},
+                    ${measured.width ?? null}, ${measured.height ?? null}, ${measured.durationMs ?? null},
+                    ${s.storage_upload_id}, ${checksum}, 'pending')
+            RETURNING id
+          `)
+        : isChat
         ? await tx.execute<{ id: string }>(sql`
             -- A chat file: no memory, readable through the chat (0037). The
             -- vault is the one in the key, chosen at start (the sender's own).
@@ -469,7 +519,7 @@ export class ArchiveService {
           `);
 
       const row = asset.rows[0];
-      if (!row) throw new NotFoundException(isAvatar || isChat ? 'No such upload' : 'No such memory');
+      if (!row) throw new NotFoundException(isAvatar || isChat || isStatus ? 'No such upload' : 'No such memory');
 
       await tx.execute(sql`
         UPDATE upload_sessions

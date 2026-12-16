@@ -1,0 +1,24 @@
+$kind: http-request
+name: "PUT /statuses/privacy"
+description: "Change who sees my next updates (earlier ones keep their audience). userIds: up to 500 of my contacts (422 otherwise); ignored for contacts."
+url: "{{baseUrl}}/api/v1/statuses/privacy"
+method: PUT
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "mode": "except",
+      "userIds": [
+        "0193a1b2-0000-7000-8000-000000000003"
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/PUT -statuses-privacy.resources/examples
+order: 8000

@@ -108,6 +108,27 @@ export const CHAT_UPLOAD = {
   voiceMaxMs: 15 * 60 * 1000,
 } as const;
 
+/**
+ * A Status photo or video (Backend-45): a photo up to 16 MB, a video up to
+ * 64 MB and 30 seconds (the app trims; checked on complete from durationMs).
+ */
+export const STATUS_UPLOAD = {
+  image: { mimes: CHAT_IMAGE_MIMES, maxBytes: 16 * 1024 * 1024, label: 'a Status photo may not exceed 16 MB' },
+  video: {
+    mimes: ['video/mp4', 'video/quicktime', 'video/3gpp', 'video/webm'],
+    maxBytes: 64 * 1024 * 1024,
+    label: 'a Status video may not exceed 64 MB',
+  },
+  videoMaxMs: 30_000,
+} as const;
+
+export function statusMimeAllowed(kind: string, contentType: string): boolean {
+  const rule = kind === 'image' || kind === 'video' ? STATUS_UPLOAD[kind] : null;
+  if (!rule) return false;
+  const base = contentType.split(';')[0].trim().toLowerCase();
+  return (rule.mimes as readonly string[]).includes(base);
+}
+
 /** Programs and scripts are never sent in a chat (Backend-43), whatever type the app claims. */
 const EXECUTABLE_EXTENSIONS = new Set([
   'apk', 'aab', 'xapk', 'exe', 'msi', 'msix', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl',
@@ -145,7 +166,7 @@ const startUploadFields = z.object({
    * `memory` (the default, as before BE-33): a file in `memoryId`.
    * `avatar`: a person's photo, in no memory. Image only, at most 10 MB.
    */
-  purpose: z.enum(['memory', 'avatar', 'chat']).default('memory'),
+  purpose: z.enum(['memory', 'avatar', 'chat', 'status']).default('memory'),
 
   /** `chat` only (Backend-38): the chat the file will be sent in. */
   chatId: z.string().uuid().optional(),
@@ -185,6 +206,26 @@ export const startUploadSchema = startUploadFields.superRefine((v, ctx) => {
   }
   if (v.purpose !== 'chat' && v.kind === 'document') {
     ctx.addIssue({ code: 'custom', path: ['kind'], message: 'a document can only be sent in a chat' });
+  }
+
+  if (v.purpose === 'status') {
+    if (v.memoryId) {
+      ctx.addIssue({ code: 'custom', path: ['memoryId'], message: 'a Status file belongs to no memory' });
+    }
+    if (v.vaultId) {
+      ctx.addIssue({ code: 'custom', path: ['vaultId'], message: 'is for avatar uploads only' });
+    }
+    if (v.kind !== 'image' && v.kind !== 'video') {
+      ctx.addIssue({ code: 'custom', path: ['kind'], message: 'a Status is a photo (image) or a video' });
+      return;
+    }
+    if (!statusMimeAllowed(v.kind, v.contentType)) {
+      ctx.addIssue({ code: 'custom', path: ['contentType'], message: `is not a ${v.kind} type a Status accepts` });
+    }
+    if (v.bytes > STATUS_UPLOAD[v.kind].maxBytes) {
+      ctx.addIssue({ code: 'custom', path: ['bytes'], message: STATUS_UPLOAD[v.kind].label });
+    }
+    return;
   }
 
   if (v.purpose === 'chat') {

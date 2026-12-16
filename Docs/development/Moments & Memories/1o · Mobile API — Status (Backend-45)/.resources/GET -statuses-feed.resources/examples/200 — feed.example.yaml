@@ -1,0 +1,95 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/statuses/feed"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "mine": {
+          "items": [
+            {
+              "id": "0193a3a0-0000-7000-8000-000000000502",
+              "kind": "text",
+              "url": null,
+              "thumbnailUrl": null,
+              "width": null,
+              "height": null,
+              "durationSeconds": null,
+              "text": "Hello 👋",
+              "background": "teal",
+              "font": "sans",
+              "caption": null,
+              "createdAt": "2026-12-16T11:05:00.000Z",
+              "expiresAt": "2026-12-17T11:05:00.000Z",
+              "viewCount": 0
+            }
+          ]
+        },
+        "recent": [
+          {
+            "user": {
+              "id": "0193a1b2-0000-7000-8000-000000000002",
+              "name": "Bina",
+              "avatarUrl": "https://r2.example/avatar?sig"
+            },
+            "items": [
+              {
+                "id": "0193a3a0-0000-7000-8000-000000000501",
+                "kind": "photo",
+                "url": "https://r2.example/status/photo?sig",
+                "thumbnailUrl": "https://r2.example/status/photo?sig",
+                "width": 1080,
+                "height": 1920,
+                "durationSeconds": null,
+                "text": null,
+                "background": null,
+                "font": null,
+                "caption": "Sunday lunch",
+                "createdAt": "2026-12-16T11:00:00.000Z",
+                "expiresAt": "2026-12-17T11:00:00.000Z",
+                "viewed": false
+              }
+            ],
+            "allViewed": false,
+            "latestAt": "2026-12-16T11:00:00.000Z"
+          }
+        ],
+        "muted": [
+          {
+            "user": {
+              "id": "0193a1b2-0000-7000-8000-000000000003",
+              "name": "Carl",
+              "avatarUrl": null
+            },
+            "items": [
+              {
+                "id": "0193a3a0-0000-7000-8000-000000000503",
+                "kind": "text",
+                "url": null,
+                "thumbnailUrl": null,
+                "width": null,
+                "height": null,
+                "durationSeconds": null,
+                "text": "Hello 👋",
+                "background": "teal",
+                "font": "sans",
+                "caption": null,
+                "createdAt": "2026-12-16T11:05:00.000Z",
+                "expiresAt": "2026-12-17T11:05:00.000Z",
+                "viewed": false
+              }
+            ],
+            "allViewed": false,
+            "latestAt": "2026-12-16T11:05:00.000Z"
+          }
+        ]
+      }
+order: 1000

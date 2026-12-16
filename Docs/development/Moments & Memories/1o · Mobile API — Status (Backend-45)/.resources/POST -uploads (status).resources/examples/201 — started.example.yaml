@@ -1,0 +1,33 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/uploads"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "purpose": "status",
+        "clientId": "{{$guid}}",
+        "filename": "lunch.jpg",
+        "contentType": "image/jpeg",
+        "bytes": 482113,
+        "kind": "image"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "uploadId": "0193a3a0-0000-7000-8000-0000000007a1",
+        "uploadUrl": "https://r2.example/put?sig",
+        "storageKey": "vault/…/status/0193a1b2-0000-7000-8000-000000000001/asset/0193a3a0-0000-7000-8000-0000000006a1/original",
+        "expiresInSeconds": 86400
+      }
+order: 1000

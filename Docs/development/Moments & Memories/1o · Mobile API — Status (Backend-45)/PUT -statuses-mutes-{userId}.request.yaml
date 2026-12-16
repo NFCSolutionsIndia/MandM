@@ -1,0 +1,14 @@
+$kind: http-request
+name: "PUT /statuses/mutes/{userId}"
+description: "Mute a contact's updates: they move to \"muted\" in the feed. 204, also when already muted. 404 if not a contact; 400 for yourself."
+url: "{{baseUrl}}/api/v1/statuses/mutes/{{userId}}"
+method: PUT
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('204', () => pm.response.to.have.status(204));
+    language: text/javascript
+examples: ./.resources/PUT -statuses-mutes-{userId}.resources/examples
+order: 9000

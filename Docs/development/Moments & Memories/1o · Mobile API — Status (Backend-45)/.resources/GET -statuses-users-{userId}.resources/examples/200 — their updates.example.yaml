@@ -1,0 +1,42 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/statuses/users/{{userId}}"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "user": {
+          "id": "0193a1b2-0000-7000-8000-000000000002",
+          "name": "Bina",
+          "avatarUrl": null
+        },
+        "items": [
+          {
+            "id": "0193a3a0-0000-7000-8000-000000000501",
+            "kind": "photo",
+            "url": "https://r2.example/status/photo?sig",
+            "thumbnailUrl": "https://r2.example/status/photo?sig",
+            "width": 1080,
+            "height": 1920,
+            "durationSeconds": null,
+            "text": null,
+            "background": null,
+            "font": null,
+            "caption": "Sunday lunch",
+            "createdAt": "2026-12-16T11:00:00.000Z",
+            "expiresAt": "2026-12-17T11:00:00.000Z",
+            "viewed": false
+          }
+        ],
+        "allViewed": false,
+        "latestAt": "2026-12-16T11:00:00.000Z"
+      }
+order: 1000

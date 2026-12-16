@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /statuses/feed"
+description: "The Status row. mine: my live updates, oldest first, with viewCount. recent: one entry per contact with live updates I may see, unviewed first then newest (latestAt) first; items oldest first. muted: the same shape for people I muted. Expired, deleted and blocked are never included."
+url: "{{baseUrl}}/api/v1/statuses/feed"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -statuses-feed.resources/examples
+order: 4000

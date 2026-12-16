@@ -1,0 +1,36 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/uploads"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "purpose": "status",
+        "clientId": "{{$guid}}",
+        "filename": "big.mp4",
+        "contentType": "video/mp4",
+        "bytes": 70000000,
+        "kind": "video"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Validation failed",
+        "errors": [
+          {
+            "field": "bytes",
+            "message": "a Status video may not exceed 64 MB"
+          }
+        ]
+      }
+order: 2000

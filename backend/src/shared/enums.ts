@@ -82,7 +82,7 @@ export const MEDIA_KIND = ['image', 'video', 'audio', 'document'] as const;
  *           Backend-38): readable by its uploader and by whoever can read a
  *           message it is attached to. Never in Media Hub, timeline or search.
  */
-export const MEDIA_PURPOSE = ['memory', 'reply', 'avatar', 'chat'] as const;
+export const MEDIA_PURPOSE = ['memory', 'reply', 'avatar', 'chat', 'status'] as const;
 
 /**
  * Where a media asset is in the derivative pipeline.
@@ -462,6 +462,24 @@ export const MESSAGE_KIND = [
   'text', 'photo', 'video', 'voice', 'system',
   'document', 'audio', 'contact', 'location', 'memory',
 ] as const;
+
+/** A Status update (Backend-45): a photo, a video (at most 30 s) or text on a colour. */
+export const STATUS_KIND = ['photo', 'video', 'text'] as const;
+
+/** The 12 background colours of a text Status (Backend-45). The app maps each token to its colour. */
+export const STATUS_BACKGROUND = [
+  'teal', 'green', 'blue', 'navy', 'purple', 'plum',
+  'pink', 'red', 'orange', 'amber', 'brown', 'charcoal',
+] as const;
+
+/** The 5 fonts of a text Status (Backend-45). The app maps each token to a typeface. */
+export const STATUS_FONT = ['sans', 'serif', 'mono', 'script', 'bold'] as const;
+
+/**
+ * Who sees my Status (Backend-45, D-20): my contacts, my contacts except some,
+ * or only some of them. Fixed on each update when it is posted.
+ */
+export const STATUS_PRIVACY_MODE = ['contacts', 'except', 'only'] as const;
 
 /** Why a user reports another (Backend-42). */
 export const REPORT_REASON = ['spam', 'harassment', 'inappropriate', 'other'] as const;

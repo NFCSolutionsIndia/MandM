@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /statuses/privacy"
+description: "Who sees my next updates. contacts (the default): family who share a vault, people I am connected with, and my direct chats. except: all of them but userIds. only: just userIds."
+url: "{{baseUrl}}/api/v1/statuses/privacy"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -statuses-privacy.resources/examples
+order: 7000

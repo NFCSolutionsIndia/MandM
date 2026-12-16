@@ -15,6 +15,8 @@ import { NotificationSweeps } from './notifications/notification-sweeps.service.
 import { NotificationWriter } from './notifications/notification-writer.js';
 import { OccasionRemindersProducer } from './notifications/occasion-reminders.producer.js';
 import { PushService } from './push/push.service.js';
+import { StatusCleanup } from './status-cleanup.js';
+import { StorageModule } from '../storage/storage.module.js';
 import { WorkerService } from './worker.service.js';
 
 /**
@@ -34,6 +36,8 @@ import { WorkerService } from './worker.service.js';
     DbModule,
     // Notification emails (BE-15). Global, but the worker is its own app.
     MailModule,
+    // Status files are removed at expiry (Backend-45).
+    StorageModule,
   ],
   providers: [
     JobQueueService,
@@ -51,6 +55,8 @@ import { WorkerService } from './worker.service.js';
     OccasionRemindersProducer,
     NotificationDispatcher,
     NotificationSweeps,
+    // Status expiry, every 15 minutes (Backend-45).
+    StatusCleanup,
     WorkerService,
   ],
   exports: [
@@ -62,6 +68,7 @@ import { WorkerService } from './worker.service.js';
     OccasionRemindersProducer,
     CapsuleRepliesProducer,
     NotificationDispatcher,
+    StatusCleanup,
   ],
 })
 export class WorkerModule {}

@@ -21,6 +21,10 @@ import {
   MESSAGE_KIND,
   REPORT_REASON,
   REPORT_STATUS,
+  STATUS_BACKGROUND,
+  STATUS_FONT,
+  STATUS_KIND,
+  STATUS_PRIVACY_MODE,
 } from '../../shared/enums.js';
 import { mediaAssets } from './archive.js';
 import {
@@ -311,5 +315,113 @@ export const userReports = pgTable(
     index('ix_user_reports_reported').on(t.reportedId),
     check('ck_user_reports_reason', sql.raw(enumCheck('reason', REPORT_REASON))),
     check('ck_user_reports_status', sql.raw(enumCheck('status', REPORT_STATUS))),
+  ],
+).enableRLS();
+
+// ─── Backend-45: Status (24-hour updates) ──────────────────────────────────
+
+/**
+ * A Status update. Lives 24 hours (`expires_at`); every read filters on it.
+ * Its audience is fixed when it is posted (`status_audience`), from the
+ * author's Status privacy at that moment, as WhatsApp does.
+ */
+export const statuses = pgTable(
+  'statuses',
+  {
+    id: uuidPk(),
+    userId: uuidRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Minted by the phone: a retried post is the same update, once. */
+    clientId: uuid('client_id').notNull(),
+    kind: enumColumn('kind', STATUS_KIND).notNull(),
+    mediaId: uuidRef('media_id').references(() => mediaAssets.id, { onDelete: 'set null' }),
+    /** A text update's words (1..700). */
+    text: varchar('text', { length: 700 }),
+    background: enumColumn('background', STATUS_BACKGROUND),
+    font: enumColumn('font', STATUS_FONT),
+    /** A photo or video's caption (max 700). */
+    caption: varchar('caption', { length: 700 }),
+    createdAt: createdAt(),
+    expiresAt: utcTimestamp('expires_at').notNull(),
+    deletedAt: utcTimestamp('deleted_at'),
+  },
+  (t) => [
+    uniqueIndex('ux_statuses_client').on(t.userId, t.clientId),
+    index('ix_statuses_user_live').on(t.userId, t.expiresAt),
+    index('ix_statuses_media').on(t.mediaId).where(sql`${t.mediaId} IS NOT NULL`),
+    index('ix_statuses_expiry').on(t.expiresAt),
+    check('ck_statuses_kind', sql.raw(enumCheck('kind', STATUS_KIND))),
+    check('ck_statuses_background', sql.raw(enumCheck('background', STATUS_BACKGROUND))),
+    check('ck_statuses_font', sql.raw(enumCheck('font', STATUS_FONT))),
+    check(
+      'ck_statuses_shape',
+      sql`(${t.kind} = 'text' AND ${t.text} IS NOT NULL AND ${t.mediaId} IS NULL AND ${t.caption} IS NULL)
+       OR (${t.kind} IN ('photo', 'video') AND ${t.text} IS NULL AND ${t.background} IS NULL AND ${t.font} IS NULL)`,
+    ),
+    check('ck_statuses_expiry', sql`${t.expiresAt} > ${t.createdAt}`),
+  ],
+).enableRLS();
+
+/** Who may see an update: the author's audience when it was posted. */
+export const statusAudience = pgTable(
+  'status_audience',
+  {
+    statusId: uuidRef('status_id')
+      .notNull()
+      .references(() => statuses.id, { onDelete: 'cascade' }),
+    userId: uuidRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    // The feed reads "statuses for me": user first.
+    primaryKey({ name: 'pk_status_audience', columns: [t.userId, t.statusId] }),
+    index('ix_status_audience_status').on(t.statusId),
+  ],
+).enableRLS();
+
+/** My Status privacy (D-20 default: my contacts). No row = contacts. */
+export const statusPrivacy = pgTable(
+  'status_privacy',
+  {
+    userId: uuidRef('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mode: enumColumn('mode', STATUS_PRIVACY_MODE).notNull().default('contacts'),
+    updatedAt: utcTimestamp('updated_at').notNull().default(sql`now()`),
+  },
+  () => [check('ck_status_privacy_mode', sql.raw(enumCheck('mode', STATUS_PRIVACY_MODE)))],
+).enableRLS();
+
+/** The people of "except…" or "only share with…" (whichever mode is on). */
+export const statusPrivacyList = pgTable(
+  'status_privacy_list',
+  {
+    userId: uuidRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    memberId: uuidRef('member_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ name: 'pk_status_privacy_list', columns: [t.userId, t.memberId] })],
+).enableRLS();
+
+/** People whose updates I moved to "Muted". */
+export const statusMutes = pgTable(
+  'status_mutes',
+  {
+    userId: uuidRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    mutedUserId: uuidRef('muted_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'pk_status_mutes', columns: [t.userId, t.mutedUserId] }),
+    check('ck_status_mutes_not_self', sql`${t.userId} <> ${t.mutedUserId}`),
   ],
 ).enableRLS();

@@ -407,6 +407,8 @@ export const mediaAssets = pgTable(
        OR (${t.purpose} = 'reply' AND ${t.replyRecipientId} IS NOT NULL AND ${t.memoryId} IS NULL)
        OR (${t.purpose} = 'avatar' AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)
        OR (${t.purpose} = 'chat' AND ${t.conversationId} IS NOT NULL
+           AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)
+       OR (${t.purpose} = 'status' AND ${t.conversationId} IS NULL
            AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)`,
     ),
   ],
@@ -463,6 +465,15 @@ export const uploadSessions = pgTable(
     /** Only for `purpose: chat` uploads (Backend-38): the chat it will be sent in. */
     intendedChatId: uuidRef('intended_chat_id').references(
       (): AnyPgColumn => conversations.id,
+      { onDelete: 'cascade' },
+    ),
+
+    /**
+     * Only for `purpose: status` uploads (Backend-45): the caller's own vault,
+     * which decides storage placement and quota, as for an avatar.
+     */
+    intendedStatusVaultId: uuidRef('intended_status_vault_id').references(
+      () => vaults.id,
       { onDelete: 'cascade' },
     ),
 

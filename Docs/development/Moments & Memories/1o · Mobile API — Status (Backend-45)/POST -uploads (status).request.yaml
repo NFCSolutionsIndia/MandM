@@ -1,0 +1,26 @@
+$kind: http-request
+name: "POST /uploads (status)"
+description: "Start a Status upload. kind image (jpeg, png, heic, webp; 16 MB) or video (mp4, mov, 3gp, webm; 64 MB). No vaultId, memoryId or chatId. Then PUT the file to uploadUrl and call POST /uploads/{uploadId}/complete — for a video with durationMs (422 if missing or over 30000)."
+url: "{{baseUrl}}/api/v1/uploads"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "purpose": "status",
+      "clientId": "{{$guid}}",
+      "filename": "lunch.jpg",
+      "contentType": "image/jpeg",
+      "bytes": 482113,
+      "kind": "image"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -uploads (status).resources/examples
+order: 1000

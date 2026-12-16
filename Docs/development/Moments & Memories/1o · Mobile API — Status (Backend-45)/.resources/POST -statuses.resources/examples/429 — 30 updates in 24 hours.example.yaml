@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/statuses"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "clientId": "{{$guid}}",
+        "kind": "photo",
+        "mediaId": "{{assetId}}",
+        "caption": "Sunday lunch"
+      }
+response:
+  statusCode: 429
+  statusText: undefined
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "statusCode": 429,
+        "code": "status_limit",
+        "message": "At most 30 updates in 24 hours"
+      }
+order: 5000

@@ -21,6 +21,7 @@ import { DbModule } from './db/db.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { StatusesModule } from './statuses/statuses.module.js';
 import { VaultsModule } from './vaults/vaults.module.js';
 
 @Module({
@@ -58,6 +59,7 @@ import { VaultsModule } from './vaults/vaults.module.js';
     CapsulesModule,
     DevicesModule,
     ChatsModule,
+    StatusesModule,
     AppVersionModule,
     UsersModule,
     MomentsModule,

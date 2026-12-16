@@ -6,6 +6,7 @@ import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
 import { ChatPushHandler, ChatRequestPushHandler } from './chat-push.handler.js';
 import { JobQueueService, type ClaimedJob } from './job-queue.service.js';
 import { NotificationSweeps } from './notifications/notification-sweeps.service.js';
+import { StatusCleanup } from './status-cleanup.js';
 
 /**
  * The loop.
@@ -30,6 +31,7 @@ export class WorkerService implements OnApplicationShutdown {
     private readonly chatPush: ChatPushHandler,
     private readonly chatRequestPush: ChatRequestPushHandler,
     private readonly notifications: NotificationSweeps,
+    private readonly statusCleanup: StatusCleanup,
     config: ConfigService<Env, true>,
   ) {
     this.idleMs = config.get('WORKER_IDLE_SECONDS', { infer: true }) * 1000;
@@ -77,6 +79,8 @@ export class WorkerService implements OnApplicationShutdown {
       if (jobs.length > 0) await this.runJobs(jobs);
     } finally {
       await this.notifications.run();
+      // Status expiry (Backend-45): throttled to every 15 minutes.
+      await this.statusCleanup.run();
     }
 
     return jobs.length > 0;
