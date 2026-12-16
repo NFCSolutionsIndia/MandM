@@ -14,6 +14,7 @@ import { rethrowAsHttp, sqlstate } from '../common/pg-errors.js';
 import type { Env } from '../config/env.schema.js';
 import { DbService } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import type { UpdateProfileDto } from './users.dto.js';
 import {
   normalizeUsername,
   suggestionCandidates,
@@ -29,6 +30,7 @@ type MeRow = {
   name: string;
   plan: string;
   timezone: string;
+  locale: string;
   avatar_key: string | null;
   created_at: Date;
   username_changed_at: Date | string | null;
@@ -55,7 +57,7 @@ export class UsersService {
   async me() {
     const result = await this.db.tx((tx) =>
       tx.execute<MeRow>(
-        sql`SELECT u.id, u.email, u.username::text AS username, u.name, u.plan, u.timezone,
+        sql`SELECT u.id, u.email, u.username::text AS username, u.name, u.plan, u.timezone, u.locale,
                    a.storage_key AS avatar_key, u.created_at, u.username_changed_at
               FROM users u
               LEFT JOIN media_assets a ON a.id = u.avatar_media_id AND a.deleted_at IS NULL
@@ -73,6 +75,8 @@ export class UsersService {
       plan: user.plan,
       /** IANA zone. "Today" on the calendar and every countdown is in this zone. */
       timezone: user.timezone,
+      /** BCP 47, e.g. `en-IN`. Dates and numbers are formatted in it. */
+      locale: user.locale,
       /** Home's top-right photo. A short-lived signed URL, or null. */
       avatarUrl: user.avatar_key ? await this.avatarUrl(user.avatar_key) : null,
       createdAt: user.created_at,
@@ -80,6 +84,75 @@ export class UsersService {
       /** When the user may next choose a handle; null means now. */
       usernameChangeableAt: this.nextChange(user.username_changed_at),
     };
+  }
+
+  /**
+   * Backend-40: change my name, profile photo, time zone or language. Only the
+   * fields sent change; the answer is the same as `GET /users/me`.
+   *
+   * Row-level security (`users_update`) limits the UPDATE to my own row, and
+   * the column list here is the whole of what a user may change about
+   * themselves: never plan, quota, email or phone.
+   */
+  async updateProfile(dto: UpdateProfileDto) {
+    await this.db.tx(async (tx) => {
+      const avatarSent = dto.avatarMediaId !== undefined;
+
+      if (dto.avatarMediaId) {
+        const photo = await tx.execute(sql`
+          SELECT 1 FROM media_assets
+           WHERE id = ${dto.avatarMediaId} AND deleted_at IS NULL AND kind = 'image'
+             AND purpose = 'avatar' AND owner_id = app_current_user()`);
+        if (!photo.rows[0]) {
+          throw this.invalid('avatarMediaId', 'is not a profile photo you uploaded');
+        }
+      }
+
+      if (dto.timezone !== undefined) {
+        // The calendar and every countdown run `AT TIME ZONE` in SQL, so the
+        // zone must be one PostgreSQL knows, not just one the regex accepts.
+        const zone = await tx.execute(
+          sql`SELECT 1 FROM pg_timezone_names WHERE name = ${dto.timezone}`,
+        );
+        if (!zone.rows[0]) throw this.invalid('timezone', 'is not a known time zone');
+      }
+
+      const before = await tx.execute<{ name: string; avatar_media_id: string | null; timezone: string; locale: string }>(
+        sql`SELECT name, avatar_media_id, timezone, locale FROM users WHERE id = app_current_user()`,
+      );
+      const old = before.rows[0];
+      if (!old) throw new UnauthorizedException();
+
+      await tx.execute(sql`
+        UPDATE users
+           SET name            = COALESCE(${dto.name ?? null}, name),
+               avatar_media_id = CASE WHEN ${avatarSent} THEN ${dto.avatarMediaId ?? null}::uuid
+                                      ELSE avatar_media_id END,
+               timezone        = COALESCE(${dto.timezone ?? null}, timezone),
+               locale          = COALESCE(${dto.locale ?? null}, locale)
+         WHERE id = app_current_user()`);
+
+      // Audit only what really changed, with the old and new values (no file keys).
+      const changed: Record<string, { old: unknown; new: unknown }> = {};
+      if (dto.name !== undefined && dto.name !== old.name) changed.name = { old: old.name, new: dto.name };
+      if (avatarSent && (dto.avatarMediaId ?? null) !== old.avatar_media_id) {
+        changed.avatarMediaId = { old: old.avatar_media_id, new: dto.avatarMediaId ?? null };
+      }
+      if (dto.timezone !== undefined && dto.timezone !== old.timezone) {
+        changed.timezone = { old: old.timezone, new: dto.timezone };
+      }
+      if (dto.locale !== undefined && dto.locale !== old.locale) {
+        changed.locale = { old: old.locale, new: dto.locale };
+      }
+      if (Object.keys(changed).length > 0) {
+        await tx.execute(sql`
+          INSERT INTO audit_logs (id, actor_type, actor_id, action, resource_type, resource_id, metadata)
+          VALUES (uuid_generate_v7(), 'user', app_current_user(), 'user.profile_updated', 'user',
+                  app_current_user(), ${JSON.stringify(changed)}::jsonb)`);
+      }
+    });
+
+    return this.me();
   }
 
   /**
@@ -179,6 +252,13 @@ export class UsersService {
       this.log.warn(`avatar URL not signed: ${(error as Error).message}`);
       return null;
     }
+  }
+
+  private invalid(field: string, message: string) {
+    return new UnprocessableEntityException({
+      message: 'Validation failed',
+      errors: [{ field, message }],
+    });
   }
 
   private nextChange(changedAt: Date | string | null): string | null {

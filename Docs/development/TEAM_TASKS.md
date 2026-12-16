@@ -1796,6 +1796,7 @@ All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Perak
 | **UserStory-12** Media Hub: every photo and video from my memories, by date  | Everyone      | Backend-34, Backend-35             | Mobile-19, Mobile-20            | D-17 (default applies) |
 | **UserStory-13** Chats: message family like on WhatsApp                      | Everyone      | Backend-36, Backend-37, Backend-38 | Mobile-21, Mobile-22, Mobile-23 | D-18                   |
 | **UserStory-14** Find people by username and chat requests          | Everyone      | Backend-39                         | Mobile-24                       | —                      |
+| **UserStory-15** Edit my profile: name, photo, time zone, language       | Everyone      | Backend-40                         | Mobile-25                       | —                      |
 | **UserStory-08** Sign in with a phone number _(carried from #2611.02)_       | Everyone      | Backend-02, Backend-09             | Mobile-02 (phone part)          | D-3, D-4               |
 | **UserStory-09** Prepare for an occasion _(carried)_                         | Sender        | Backend-14                         | card after D-10                 | D-10                   |
 | **UserStory-10** Public holidays in the calendar _(carried)_                 | Everyone      | Backend-16                         | none                            | D-11                   |
@@ -1825,6 +1826,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-37 | UserStory-13 | Chats: real-time (WebSocket), ticks, typing, online     | Akshara | Normal   |    14:00 | ⛔ blocked | Backend-36, Redis on the server       |
 | Backend-38 | UserStory-13 | Chats: photos, videos, voice notes + push               | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-36, Backend-31                |
 | Backend-39 | UserStory-14 | Chats: username search, chat requests, group invites    | Akshara | Normal   |    14:00 | todo       | Backend-36, Backend-37 (D-19 decided) |
+| Backend-40 | UserStory-15 | Update profile API (`PATCH /users/me`)                  | Akshara | Normal   |    06:00 | in review  | —                                     |
 | Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
 | Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
 | Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
@@ -1843,10 +1845,11 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-22  | UserStory-13 | Chats: live updates, ticks, typing, offline queue       | —       | Normal   |    14:00 | ⛔ blocked | Backend-37 contract, Mobile-21        |
 | Mobile-23  | UserStory-13 | Chats: photo/video/voice messages + push to chat        | —       | Normal   |    12:00 | ⛔ blocked | Backend-38 contract, Mobile-16        |
 | Mobile-24  | UserStory-14 | Chats: find people, requests, group invites             | —       | Normal   |    16:00 | ⛔ blocked | Backend-39 contract, Mobile-21        |
+| Mobile-25  | UserStory-15 | Me → Edit profile (name, photo, time zone, language)    | —       | Normal   |    08:00 | todo       | Backend-40 contract                   |
 | Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
-**Backend total:** 242:00 across 23 tasks: new work (Backend-22 to Backend-39, all on Akshara) 184:00, carried over from #2611.02 58:00.
-**Mobile total:** 148:00 across 14 tasks: new work (Mobile-12 to Mobile-24) 136:00, carried over Mobile-02 12:00.
+**Backend total:** 248:00 across 24 tasks: new work (Backend-22 to Backend-40, all on Akshara) 190:00, carried over from #2611.02 58:00.
+**Mobile total:** 156:00 across 15 tasks: new work (Mobile-12 to Mobile-25) 144:00, carried over Mobile-02 12:00.
 **Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
 
 ---
@@ -3320,6 +3323,111 @@ because anyone can now find anyone. Ask the lead before building.
 
 ---
 
+### UserStory-15 · Edit my profile: name, photo, time zone, language
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-15] User edits their own profile: display name, profile photo, time zone and language` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,profile,users` |
+
+**Description**
+
+```text
+As a user,
+I want to change my name, my profile photo, my time zone and my language from the Me page,
+so that family see the right name and photo in vaults, chats and search, and dates and
+countdowns are right where I live.
+
+Today the name comes from sign-up (or the email's first part), there is no way to set my own
+photo, and the time zone stays Asia/Kolkata. Username already has its own screen (MOB-03).
+
+Acceptance criteria
+- I can change my name, set, replace or remove my photo, and pick a time zone and a language.
+- Others see the new name and photo everywhere it is shown (chats, search, vault members).
+- Email and phone cannot be changed here (they need verification, D-3).
+```
+
+**Additional Information**
+
+```text
+Tasks: Backend-40, Mobile-25. No decision needed.
+```
+
+---
+
+#### Backend-40 · Update profile API
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-40] Users: PATCH /users/me to update name, profile photo, time zone and language` | Akshara Peraka | Normal | 06:00 | `backend,users,profile` |
+
+**Description**
+
+```text
+Goal
+Let a signed-in user change their own profile. Only the fields sent change.
+
+API
+- PATCH /users/me { name?, avatarMediaId?, timezone?, locale? }  (at least one field)
+  -> 200 with the same body as GET /users/me:
+     { id, email, username, name, plan, timezone, locale, avatarUrl, createdAt,
+       usernameChangedAt, usernameChangeableAt }
+- GET /users/me now also returns locale.
+
+Fields
+- name: trimmed, repeated spaces collapsed, 1..200 characters, no control characters
+  (newline, tab, NUL).
+- avatarMediaId: a photo the caller uploaded with POST /uploads { purpose: "avatar" }
+  (Backend-33 flow): image, not deleted, owned by the caller. Memory photos and other
+  people's files are refused. null removes the photo.
+- timezone: an IANA zone such as Asia/Kolkata or UTC that PostgreSQL knows.
+  Abbreviations (IST) and offsets (+05:30) are refused: they don't follow daylight saving.
+- locale: a language tag such as en-IN or hi-IN.
+
+Errors
+- 422 { message: "Validation failed", errors: [{ field, message }] } for any bad field, an
+  empty body, or a field that is not allowed here (email, phone, plan, username: username
+  stays on PATCH /users/me/username).
+- 401 without a session.
+
+Rules
+- Row-level security (users_update) limits the change to the caller's own row; the
+  service writes only these four columns, never plan, quota, email or phone.
+- Every real change is audit-logged as user.profile_updated with old and new values;
+  saving the same values writes nothing.
+- No migration: the users columns and the users_update policy already exist.
+
+Acceptance criteria
+- Each field can be changed alone; the others stay as they were.
+- Refused values change nothing.
+- Other users see the new name and photo (search, chats).
+- e2e covers every rule above.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. PATCH /users/me { name: "  Ria   Sharma " } -> 200, name "Ria Sharma"; GET /users/me shows it.
+2. POST /uploads { purpose: "avatar", ... }, finish the upload, then PATCH { avatarMediaId } -> 200
+   with avatarUrl. PATCH { avatarMediaId: null } -> avatarUrl null.
+3. PATCH { avatarMediaId: <a memory photo or someone else's avatar> } -> 422.
+4. PATCH { timezone: "America/New_York" } -> 200; { timezone: "IST" } -> 422.
+5. PATCH { locale: "hi-IN" } -> 200; { locale: "english" } -> 422.
+6. PATCH {} -> 422; PATCH { email: "x@y.com" } -> 422; no token -> 401.
+7. Another user searches your username (GET /users/search) -> sees the new name.
+8. audit_logs has user.profile_updated rows with old and new values.
+```
+
+**Additional Information**
+
+```text
+Built: backend/src/users (users.dto.ts updateProfileSchema, users.service.ts updateProfile,
+users.controller.ts PATCH me); e2e backend/test/profile.e2e-spec.ts.
+Depends on: Backend-33 (avatar uploads). No migration.
+[UserStory-15]
+```
+
+---
+
 ### Carried-over stories (from #2611.02)
 
 The tasks under these stories already exist in the portal with their old IDs (BE-02, BE-09, BE-14, BE-16, BE-17, MOB-02). Their cards stay in §5. Move those tickets to MandM-Release-2 in the portal; do not create them again.
@@ -4076,6 +4184,59 @@ Depends on: Backend-39 contract, Mobile-21, Mobile-22, Mobile-16.
 
 ---
 
+#### Mobile-25 · Me → Edit profile
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-25] Me page: Edit profile screen for name, profile photo, time zone and language` | — | Normal | 08:00 | `mobile,profile` |
+
+**Description**
+
+```text
+Story: UserStory-15.
+
+Behaviour
+1. Me page (feature/profile/ui/MeScreen.kt): tap the photo/name header or an "Edit profile" row.
+2. Edit profile screen, filled from GET /users/me:
+   - Photo: tap -> Take photo / Choose from gallery / Remove photo.
+     Upload with POST /uploads { purpose: "avatar" } as in Mobile-18, then PATCH /users/me
+     { avatarMediaId }. Remove sends { avatarMediaId: null }.
+   - Name: text field, 1..200 characters.
+   - Time zone: searchable list of IANA zones (ZoneId.getAvailableZoneIds(), "Area/City" only),
+     with "Use this phone's time zone" at the top.
+   - Language: list of supported app languages (en-IN for now; more later).
+   - @username row opens the existing Change username screen (MOB-03); email and phone are shown
+     read-only.
+3. Save sends only the fields that changed (PATCH /users/me) and is disabled when nothing changed.
+   The response replaces the cached profile, so Home's avatar and greeting update at once.
+4. 422: show the message under the field it names. Network error: keep the edits and offer Retry.
+5. Leaving with unsaved changes asks "Discard changes?".
+
+Acceptance criteria
+- Changes show on Me and Home immediately and survive an app restart.
+- The photo appears for family in chats and search after save.
+- Nothing is sent when nothing changed.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Change the name and save -> Me and Home show the new name.
+2. Take a photo, save -> the avatar appears on Me and Home; another phone sees it in chats.
+3. Remove the photo -> initials are shown again.
+4. Pick America/New_York -> calendar "today" and countdowns follow that zone.
+5. Clear the name -> Save shows "Name is required" and sends nothing.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-40 contract, Backend-33 / Mobile-18 (avatar upload), MOB-03.
+[UserStory-15]
+```
+
+---
+
 #### Mobile work for the carried-over stories
 
 | Story                             | Mobile task                         | Note                                                                             |
@@ -4201,3 +4362,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-11 | **Chats (WhatsApp-like).** New story **UserStory-13** with **Backend-36** data model + REST (16:00), **Backend-37** real-time WebSocket, ticks, typing, presence (14:00, needs Redis), **Backend-38** media, voice notes and push (10:00), all Akshara Peraka; **Mobile-21** chat list + conversation (20:00), **Mobile-22** live updates + offline queue (14:00), **Mobile-23** media, voice and push (12:00), owners not yet assigned. All blocked by new decision **D-18** (who can chat, groups, end-to-end encryption, delete window), which closes the open half of D-7. Migration slot 13 reserved. Status (24-hour stories), calls and chat backup are out of scope. Backend total 188:00 → 228:00, mobile total 86:00 → 132:00. |
 | 2026-12-11 | **Chats built (Backend-36, 37, 38), on the D-18 defaults** (family plus verified email/phone contacts, groups up to 50, not end-to-end encrypted, delete for everyone within 1 hour). REST under `/chats` and `/messages`; WebSocket `wss://<api>/api/v1/ws` (events, typing, receipts, presence; Redis pub/sub with `REDIS_URL`, in-process without it); chat photos, videos and voice notes through `POST /uploads` with `purpose: chat`; push through the worker (`chat_push` jobs). Migrations 0036 and 0037 (slot 13). New env `REDIS_URL`; `docker compose up -d redis` for local. k6 script `backend/scripts/load/chat-ws.k6.js`. Not yet run: e2e and migrations (no local database at the time). |
 | 2026-12-15 | **Find people and chat requests, like Instagram.** New story **UserStory-14** with **Backend-39** user search by username, chat requests (send, accept, delete, cancel), group invites (14:00, Akshara Peraka) and **Mobile-24** Find people, Requests and group invites (16:00, owner not yet assigned). New decision **D-19**, decided by the lead: anyone can find anyone by username; outside shared vaults only a request, with no message, and chatting starts after Accept; family chats directly as before; a request not accepted stays open and the sender is never told; one open request per pair. Migration slot 14 reserved. To confirm: groups "like Instagram" (strangers get an invite), re-sending after cancelling, blocking/reporting. Backend total 228:00 → 242:00, mobile total 132:00 → 148:00. |
+| 2026-12-16 | **Update profile.** New story **UserStory-15** (edit my name, profile photo, time zone and language) with **Backend-40** `PATCH /users/me` (06:00, Akshara Peraka; built, in review: no migration, 422 per field, audit-logged as `user.profile_updated`, `GET /users/me` gains `locale`) and **Mobile-25** Me → Edit profile (08:00, owner not yet assigned). Email and phone stay read-only (D-3); username keeps its own route. Backend total 242:00 → 248:00, mobile total 148:00 → 156:00. |
