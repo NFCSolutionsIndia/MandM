@@ -11,7 +11,7 @@
 | **Current feature**    | People (members): required by milestone capsules                                                                                                                                                                        |
 | **Also in this round** | App version API · sessions (access/refresh/idle) · OTP over email or phone · usernames · search · upcoming moments · **calendar · notifications** (designs of 2026-11-17, see SCREEN_API_MAP.md)                        |
 | **Next milestone**     | **MandM-Release-2 (#2612.01)**: capsule delivery to the recipient and all other open backend work, as user stories with backend and mobile tasks. See [§5b](#5b-mandm-release-2-user-stories-backend-and-mobile-tasks). |
-| **Last updated**       | 2026-12-03                                                                                                                                                                                                              |
+| **Last updated**       | 2026-12-16                                                                                                                                                                                                              |
 
 **Team**
 
@@ -99,6 +99,9 @@ Tickets marked **⛔ blocked** in §7 are waiting on these. Each one has a recom
 | **D-17** | **Media Hub**: does it show only the photos and videos **I uploaded**, or everything in memories **I can see** (including shared family vaults)? Can a user download or delete from Media Hub?      | Everything in memories I can see (row-level security decides). View only in this release; delete stays on the memory.                                                                                                                                                                                     | Backend-34, Mobile-19  |
 | **D-18** | **Chats** (closes the open half of D-7): who can I chat with: only people in my family vaults, or any MandM user whose phone/email I have? 1-to-1 only, or groups too? End-to-end encrypted (like WhatsApp, server cannot read messages) or encrypted in transit and at rest only? Can a message be deleted for everyone, and for how long? | Family members who share a vault with me, plus any MandM user I invite by verified email/phone. 1-to-1 and groups (up to 50). Encrypted in transit and at rest, not end-to-end (E2E would rule out search, backup restore and moderation, and adds ~3 weeks). Delete for everyone within 1 hour. | Backend-36…38, Mobile-21…23 |
 | **D-19** | **Find people and chat requests** (extends D-18): can anyone find me? Can a request carry a message? Who can be added to a group? What does a sender see if I don't accept? Is there a limit on requests? | **Decided by the lead 2026-12-15, "like Instagram":** anyone in the app can find anyone by **username**. Someone outside my shared vaults can only send a **chat request**, with no message; once I accept, both of us can message. Family who share a vault (and verified email/phone invites, D-18) still chat directly with no request. Groups work like Instagram. A request I don't accept **stays open**: the sender keeps seeing "Requested", is never told it was ignored or deleted, and cannot send a second one. One open request per pair, until it is accepted. | Backend-39, Mobile-24 |
+| **D-20** | **Status** (24-hour updates, like WhatsApp): where does it live in the app? Who sees my Status by default? Can someone turn off "seen by" (view receipts)? How long are Status files kept after the 24 hours? | A row of Status rings at the **top of the Chats tab** (the bottom bar is full). Default audience **My contacts** = family who share a vault + people I am connected with (D-18/D-19), with "except…" and "only share with…". Views always recorded and shown to the author (no opt-out in this release). Files deleted **at expiry**; nothing kept. | Backend-45, Backend-46, Mobile-31, Mobile-32 |
+| **D-21** | **Chat attachments**: which document types and sizes? When I share a **memory** in a chat, what can the other members see? | Documents and audio up to **100 MB**; office files, PDF, text, CSV, ZIP allowed; executables (apk, exe, …) refused. A shared memory is viewable **read-only, through that message only**, by members of the chat (they get no access to the vault); if the memory is deleted the card shows "no longer available". | Backend-43, Mobile-28, Mobile-29 |
+| **D-22** | **Block and report** (raised in Backend-39 as recommended, not decided): build it in this release? What does a blocked person see when they message me? | **Yes**, because anyone can find anyone by username (D-19). Blocked person gets a plain "can't send" error; loses my photo, About, last seen and Status; cannot request me or add me to groups. Reports go to an admin list (admin page later). | Backend-42, Mobile-26 |
 
 ---
 
@@ -143,6 +146,11 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 12   | `app_received_media()`: photos and videos in capsules delivered to the caller                                            | Akshara         | Backend-35    | `0035_media_hub_capsules`, not yet merged (after 0034). Function only (SECURITY DEFINER keyed on the session user, like 0031/0033): linked recipient, delivered/opened capsules, memory media not deleted, one row per file. No table, column or policy change. Needs the database reviewer |
 | 13   | Chats: `conversations`, `conversation_members`, `messages`, `message_hidden` with RLS by membership window; `media_assets.purpose` gains `chat` | Akshara         | Backend-36, 37, 38 | `0036_chats` (tables, policies, `app_chat_*` functions; receipts are per-member read/delivered pointers, not a receipts table) and `0037_chat_media` (`media_assets.conversation_id`, `purpose = chat`, `media_read` for chat files, `chat_push` jobs, worker read policies, `app_chat_touch_seen()`), not yet merged (after 0035). Needs the database reviewer (new tables and policies) |
 | 14   | Chat requests: `chat_requests`, `chat_connections` (no API read access: functions only), `app_chat_request*`, `app_user_search()` with a byte-wise username index; groups invite people who are not allowed; `app_chat_can_reach` follows D-19 | Akshara         | Backend-39    | `0038_chat_requests`, not yet merged (after 0037). New tables and functions; drops and re-creates `app_chat_create_group` / `app_chat_add_members` with new return types. Needs the database reviewer |
+| 15   | Contact info: `users.about`, `users.about_updated_at`, `messages.links` (+ backfill), trigram index on `messages.body` | Akshara         | Backend-41    | next free number (after 0039). Needs the database reviewer (backfill and index build time) |
+| 15a  | Block and report: `user_blocks`, `user_reports`; `app_chat_can_reach()` and `app_user_search()` honour blocks | Akshara         | Backend-42    | waits for D-22. Needs the database reviewer |
+| 16   | Chat message kinds `document`, `audio`, `contact`, `location`, `memory`: `messages.meta`, `media_assets.file_name`, `app_chat_shared_memory()` | Akshara         | Backend-43    | next free number. Needs the database reviewer |
+| 16a  | Clear / delete chat for me and reply snapshots: `conversation_members.cleared_at`, `hidden_at`, `messages.reply_snapshot`; bulk `app_chat_delete_for_everyone()` | Akshara         | Backend-44    | next free number. Needs the database reviewer |
+| 17   | Status: `statuses`, `status_audience`, `status_privacy`, `status_privacy_list`, `status_mutes`, `status_views`, `messages.status_snapshot`, `media_assets.purpose = status` | Akshara         | Backend-45, 46 | waits for D-20. New tables and policies: needs the database reviewer |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
@@ -1797,6 +1805,10 @@ All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Perak
 | **UserStory-13** Chats: message family like on WhatsApp                      | Everyone      | Backend-36, Backend-37, Backend-38 | Mobile-21, Mobile-22, Mobile-23 | D-18                   |
 | **UserStory-14** Find people by username and chat requests          | Everyone      | Backend-39                         | Mobile-24                       | —                      |
 | **UserStory-15** Edit my profile: name, photo, time zone, language       | Everyone      | Backend-40                         | Mobile-25                       | —                      |
+| **UserStory-16** Contact info: tap the name at the top of a chat           | Everyone      | Backend-41, Backend-42             | Mobile-26, Mobile-27            | D-22 (block/report only) |
+| **UserStory-17** Share documents, audio, contacts, location and memories    | Everyone      | Backend-43                         | Mobile-28, Mobile-29            | D-21 (default applies) |
+| **UserStory-18** Reply and delete like WhatsApp                              | Everyone      | Backend-44                         | Mobile-30                       | —                      |
+| **UserStory-19** Status: photos, videos and text for 24 hours                | Everyone      | Backend-45, Backend-46             | Mobile-31, Mobile-32            | D-20                   |
 | **UserStory-08** Sign in with a phone number _(carried from #2611.02)_       | Everyone      | Backend-02, Backend-09             | Mobile-02 (phone part)          | D-3, D-4               |
 | **UserStory-09** Prepare for an occasion _(carried)_                         | Sender        | Backend-14                         | card after D-10                 | D-10                   |
 | **UserStory-10** Public holidays in the calendar _(carried)_                 | Everyone      | Backend-16                         | none                            | D-11                   |
@@ -1827,6 +1839,12 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-38 | UserStory-13 | Chats: photos, videos, voice notes + push               | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-36, Backend-31                |
 | Backend-39 | UserStory-14 | Chats: username search, chat requests, group invites    | Akshara | Normal   |    14:00 | todo       | Backend-36, Backend-37 (D-19 decided) |
 | Backend-40 | UserStory-15 | Update profile API (`PATCH /users/me`)                  | Akshara | Normal   |    06:00 | in review  | —                                     |
+| Backend-41 | UserStory-16 | Contact info, About, media/links/docs, search in chat   | Akshara | Normal   |    12:00 | todo       | —                                     |
+| Backend-42 | UserStory-16 | Block and report a user                                 | Akshara | Normal   |    08:00 | ⛔ blocked | D-22                                  |
+| Backend-43 | UserStory-17 | Message kinds: document, audio, contact, location, memory | Akshara | Normal |    14:00 | todo       | — (D-21 default)                      |
+| Backend-44 | UserStory-18 | Reply privately, delete many, clear / delete chat       | Akshara | Normal   |    10:00 | todo       | Backend-41 (around=)                  |
+| Backend-45 | UserStory-19 | Status: post, feed, privacy, 24-hour expiry             | Akshara | Normal   |    16:00 | ⛔ blocked | D-20                                  |
+| Backend-46 | UserStory-19 | Status: views, viewers, replies into chat, live events  | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-45                            |
 | Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
 | Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
 | Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
@@ -1846,11 +1864,18 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-23  | UserStory-13 | Chats: photo/video/voice messages + push to chat        | —       | Normal   |    12:00 | ⛔ blocked | Backend-38 contract, Mobile-16        |
 | Mobile-24  | UserStory-14 | Chats: find people, requests, group invites             | —       | Normal   |    16:00 | ⛔ blocked | Backend-39 contract, Mobile-21        |
 | Mobile-25  | UserStory-15 | Me → Edit profile (name, photo, time zone, language)    | —       | Normal   |    08:00 | todo       | Backend-40 contract                   |
+| Mobile-26  | UserStory-16 | Contact info screen (tap the chat name)                 | —       | Normal   |    14:00 | todo       | Backend-41 contract                   |
+| Mobile-27  | UserStory-16 | Media / links / docs tabs + search in chat              | —       | Normal   |    10:00 | todo       | Backend-41 contract, Mobile-26        |
+| Mobile-28  | UserStory-17 | Attach sheet (8 tiles) + documents and audio            | —       | Normal   |    12:00 | todo       | Backend-43 contract                   |
+| Mobile-29  | UserStory-17 | Share contact, location, memory                         | —       | Normal   |    14:00 | todo       | Backend-43 contract, Maps API key     |
+| Mobile-30  | UserStory-18 | Swipe to reply, jump to quote, multi-select delete, clear/delete chat | — | Normal |    12:00 | todo       | Backend-44 contract                   |
+| Mobile-31  | UserStory-19 | Status row + full-screen viewer                         | —       | Normal   |    16:00 | ⛔ blocked | D-20, Backend-45/46 contracts         |
+| Mobile-32  | UserStory-19 | Post status, privacy, viewers list                      | —       | Normal   |    16:00 | ⛔ blocked | D-20, Mobile-31                       |
 | Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
-**Backend total:** 248:00 across 24 tasks: new work (Backend-22 to Backend-40, all on Akshara) 190:00, carried over from #2611.02 58:00.
-**Mobile total:** 156:00 across 15 tasks: new work (Mobile-12 to Mobile-25) 144:00, carried over Mobile-02 12:00.
-**Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided.
+**Backend total:** 318:00 across 30 tasks: new work (Backend-22 to Backend-46, all on Akshara) 260:00, carried over from #2611.02 58:00.
+**Mobile total:** 250:00 across 22 tasks: new work (Mobile-12 to Mobile-32) 238:00, carried over Mobile-02 12:00.
+**Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided. Chats additions (2026-12-16): Backend-41, Backend-43 and Backend-44 can start now; Backend-42 waits for D-22 and the Status tasks for D-20.
 
 ---
 
@@ -3004,7 +3029,8 @@ Tasks under this story: Backend-36 (16:00), Backend-37 (14:00), Backend-38 (10:0
 Mobile-21 (20:00), Mobile-22 (14:00), Mobile-23 (12:00). Total 86:00.
 Blocked by decision D-18 (who can chat, groups, end-to-end encryption, delete window).
 New infrastructure: Redis on the server (real-time fan-out between API instances), see Backend-37.
-Out of scope for this story: voice and video calls, Status (24-hour stories), message search,
+Out of scope for this story: voice and video calls, Status (24-hour stories; now UserStory-19),
+message search (search inside one chat is now in UserStory-16),
 chat backup/export, disappearing messages.
 ```
 
@@ -3424,6 +3450,686 @@ Built: backend/src/users (users.dto.ts updateProfileSchema, users.service.ts upd
 users.controller.ts PATCH me); e2e backend/test/profile.e2e-spec.ts.
 Depends on: Backend-33 (avatar uploads). No migration.
 [UserStory-15]
+```
+
+---
+
+### UserStory-16 · Contact info: tap the name at the top of a chat, like WhatsApp
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-16] User taps the name at the top of a 1-to-1 chat and sees the contact info screen: photo, about, shared media, links and docs, search, mute, block and report` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,mobile` |
+
+**Description**
+
+```text
+As a user,
+I want to tap the name and photo at the top of a chat and see that person's details and everything we shared,
+so that I can find an old photo, link or document, search the chat and manage the chat (mute, block) in one place, as on WhatsApp.
+
+Today: the header (photo, name, "last seen") opens Group info for groups only. In a 1-to-1 chat it does nothing.
+
+Acceptance criteria
+- Tapping the photo or name in a 1-to-1 chat opens Contact info:
+  large photo (tap = full screen), name, @username, online / last seen, and their About line
+  (a short text they set on their profile, like "Don't promise, just prove it").
+- A row of buttons under the name: Search (search inside this chat) and Mute.
+  Voice call, Video call and Pay from the WhatsApp screen are NOT in this story (no calls, no payments).
+- "Media, links and docs" with the total count and a strip of the latest thumbnails; tapping it
+  opens a screen with three tabs: Media, Links, Docs.
+- Manage storage: the size of the files in this chat.
+- Notifications: mute for 8 hours / 1 week / always, or unmute.
+- Media visibility: save photos and videos from this chat to the phone's gallery (on / off, default off).
+- Groups in common, each opening the group.
+- Clear chat (UserStory-18), Block @username and Report @username at the bottom (block and report: D-22).
+- No "Encryption" row: chats are encrypted in transit and at rest, not end-to-end (D-18), and the
+  screen must not claim otherwise.
+- Group info (already built) gains the same "Media, links and docs" row and Search.
+- I can set my own About text on Me -> Edit profile.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. A sets About "Don't promise, just prove it" on Edit profile.
+2. B opens the chat with A and taps A's name: Contact info shows A's photo, name, @username,
+   last seen and the About line.
+3. Tap the photo: it opens full screen.
+4. The chat has 3 photos, 1 link and 1 PDF: "Media, links and docs 5"; each tab lists the right items;
+   tapping a link opens the browser; "Show in chat" jumps to the message.
+5. Search "birthday": matches are highlighted in the chat, with up/down to move between them.
+6. Mute for 8 hours: no push from A for 8 hours. Groups in common lists the group A and B are both in.
+7. Block A (after D-22): A cannot message or request B; A no longer sees B's photo, About, last seen or Status.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-41 (12:00), Backend-42 (08:00), Mobile-26 (14:00), Mobile-27 (10:00). Total 44:00.
+Block and report wait for decision D-22. Everything else can start now.
+Design: the WhatsApp contact info screenshot from the lead (2026-12-16), in the MandM look.
+```
+
+The task cards for this story follow. The mobile cards are Mobile-26 and Mobile-27, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+
+#### Backend-41 · Contact info API: profile, About, shared media / links / docs, search in a chat
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-41] Chats: contact info endpoint, About on the profile, media/links/docs lists per chat, search inside a chat, jump to a message` | Akshara Peraka | Normal | 12:00 | `backend,chat,users` |
+
+**Description**
+
+```text
+Goal
+Everything the Contact info screen and the "Media, links and docs" screen need, plus search inside a chat.
+
+About (extends Backend-40)
+- users.about (text, 0..139 characters, nullable) and users.about_updated_at.
+- PATCH /users/me accepts { about } (null or "" clears it); GET /users/me returns it.
+
+Contact info
+GET /chats/{id}/info   (member of the chat; direct chats only, groups keep GET /chats/{id})
+-> {
+     user: { id, name, username, avatarUrl, avatarFullUrl, about, aboutUpdatedAt,
+             online, lastSeenAt, relation: family | connected },
+     muted, mutedUntil,
+     counts: { media, links, docs },
+     latestMedia: [ up to 8 { messageId, kind, thumbnailUrl } ],
+     storageBytes,                      // total size of non-deleted files in this chat
+     commonGroups: [ { id, title, avatarUrl, memberCount } ],
+     blocked: { byMe, byThem }          // filled once Backend-42 is in; false until then
+   }
+- Presence and About follow the same rule as presence today: only people who share a chat with me.
+- A user who blocked me (Backend-42): about, avatar, online and lastSeenAt are null.
+
+Media, links and docs (works for direct chats and groups)
+GET /chats/{id}/media?type=media|links|docs&cursor=&limit=50
+- media: photo and video messages, newest first, grouped by month on the app side:
+  { messageId, kind, url, thumbnailUrl, width, height, durationSeconds, createdAt, senderId }
+- links: text messages that contain a URL:
+  { messageId, url, domain, text (the message, trimmed), createdAt, senderId }
+  URLs are extracted when the message is sent and stored in messages.links (text[]); backfill
+  existing messages in the migration.
+- docs: document messages (Backend-43): { messageId, fileName, mimeType, sizeBytes, url, createdAt }.
+- Respects "delete for me", "delete for everyone", clear chat (Backend-44) and the membership window.
+
+Search inside a chat
+GET /chats/{id}/messages/search?q=&cursor=&limit=30   (q at least 2 characters)
+-> { items: [ { messageId, snippet, createdAt, senderId } ], nextCursor }, newest first.
+- Case-insensitive, matches text and captions; trigram index (pg_trgm) on messages.body.
+- Never returns messages hidden for me or deleted for everyone.
+
+Jump to a message (used by search, "Show in chat" and tapping a reply quote in Backend-44)
+GET /chats/{id}/messages?around={messageId}&limit=50
+-> the page of messages with the target in the middle, plus hasOlder / hasNewer.
+   404 if the message is not in this chat or not visible to me.
+
+Data (migration slot 15)
+- users.about, users.about_updated_at; messages.links text[] + backfill;
+  GIN trigram index on messages.body (CONCURRENTLY is not possible inside the migration runner:
+  check the build time on a copy of staging data).
+
+Acceptance criteria
+- A non-member gets 404 on info, media, search and around.
+- Counts match the lists; a message deleted for everyone disappears from every list.
+- Search in a chat with 50,000 messages answers in under 200 ms.
+- About over 139 characters is 422.
+- e2e for all of the above; Postman examples for every endpoint.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A: PATCH /users/me { about: "Don't promise, just prove it" }.
+2. B: GET /chats/{directId}/info -> A's about, lastSeenAt, relation, commonGroups.
+3. Send 2 photos, "see https://example.com/x" and a PDF (after Backend-43):
+   GET /chats/{id}/media?type=media -> 2, ?type=links -> 1 with domain example.com, ?type=docs -> 1.
+4. Delete one photo for everyone: media count 1.
+5. GET /chats/{id}/messages/search?q=exam -> the link message; GET ?around=<its id> -> it is in the page.
+6. C (not a member): 404 on all of the above.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36 (built), Backend-40 (PATCH /users/me). Docs tab fills in once Backend-43 is in.
+Migration slot 15, needs the database reviewer (new columns, backfill, index).
+[UserStory-16]
+```
+
+#### Backend-42 · Block and report a user
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-42] Users: block and unblock, list blocked people, report a user with recent messages` | Akshara Peraka | Normal | 08:00 | `backend,chat,users,safety` |
+
+**Description**
+
+```text
+Goal
+Now that anyone can find anyone by username (D-19), a user must be able to stop someone from
+reaching them, and report abuse. Recommended in Backend-39; waiting for the lead (D-22).
+
+API
+POST   /users/{id}/block            -> 204 (idempotent)
+DELETE /users/{id}/block            -> 204
+GET    /users/me/blocked?cursor=    -> [ { id, name, username, avatarUrl, blockedAt } ]
+POST   /users/{id}/report { reason: spam | harassment | inappropriate | other, note? (max 500),
+                            block?: boolean } -> 201
+       The last 5 messages they sent me in our direct chat are attached to the report.
+
+What blocking does (default, to confirm in D-22)
+- They cannot send me messages in our direct chat (403 chat_blocked), send me a chat request, or
+  add me to a group. Groups we are both already in are unchanged.
+- They no longer see my avatar, About, online / last seen (Backend-41) or my Status (Backend-45).
+- I stop seeing them in user search; they still find me, but "Request" fails with 403.
+- Our chat stays in both lists; I see "You blocked this contact. Tap to unblock." (relation in info).
+- WebSocket: no typing or presence events either way.
+
+Data (migration slot 15a)
+- user_blocks (blocker_id, blocked_id, created_at), PK on the pair; RLS: the blocker only.
+- user_reports (id, reporter_id, reported_id, reason, note, message_ids uuid[], created_at,
+  status open | reviewed); no API read access for users. An admin list comes later (Admin task).
+- app_chat_can_reach() and app_user_search() learn about blocks.
+
+Acceptance criteria
+- After B blocks A: A's message to B -> 403; A's chat request to B -> 403; A cannot add B to a group.
+- A's GET /chats/{id}/info shows B's about, avatar and lastSeen as null.
+- Unblock restores everything; old messages are not re-delivered.
+- Report stores the last 5 messages; report with block: true also blocks.
+- e2e for every rule; Postman examples.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. B: POST /users/{A}/block. A: POST /chats/{id}/messages -> 403 chat_blocked.
+2. A: POST /chat-requests { userId: B } -> 403. A creates a group with B -> B is not added.
+3. A: GET /chats/{id}/info -> B's about/avatar/lastSeen null.
+4. B: GET /users/me/blocked -> A. DELETE /users/{A}/block -> A can message again.
+5. B: POST /users/{A}/report { reason: spam, block: true } -> 201, A is blocked.
+```
+
+**Additional Information**
+
+```text
+Blocked by decision D-22 (block and report in this release, and what the blocked person sees).
+Depends on: Backend-39 (built). Migration slot 15a, needs the database reviewer.
+[UserStory-16]
+```
+
+---
+
+### UserStory-17 · Share documents, audio, contacts, location and memories in a chat
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-17] User shares a document, an audio file, a contact, a location or a memory in a chat from the paperclip sheet` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,mobile,media` |
+
+**Description**
+
+```text
+As a user,
+I want to send documents, audio files, contacts, my location and my memories in a chat, not only photos and videos,
+so that I can share everything with my family in one place, as on WhatsApp.
+
+Today: the paperclip opens a sheet with Gallery, Camera and Video only. The server accepts
+text, photo, video and voice messages only.
+
+Acceptance criteria
+- The paperclip sheet shows eight tiles, as in the lead's mockup:
+  Gallery, Camera, Video, Document, Audio, Contact, Location, Memory.
+  The mockup's "Capsule" tile is NOT part of this story.
+- Document: pick one or more files (PDF, Word, Excel, PowerPoint, text, ZIP, …) from the phone;
+  the bubble shows the file type icon, name and size; tapping opens it in a viewer app.
+- Audio: pick an audio file (MP3, M4A, …); the bubble shows its name and plays inline.
+  Different from a voice note, which is recorded with the mic button.
+- Contact: share a MandM person (card with "Message") or a contact from the phone
+  (name, phone numbers, emails; "Add to contacts").
+- Location: send my current location or a place I pick on a map; the bubble shows a map preview,
+  tapping opens it in the maps app. Live location is not in this story.
+- Memory: pick one of my memories; the chat shows a card (cover, title, date, photo count);
+  members of the chat can open a read-only view of it (D-21).
+- Chat list preview and push say "📄 Report.pdf", "🎵 Song.mp3", "👤 Contact", "📍 Location", "✨ Memory".
+- Documents show under Docs in Contact info (UserStory-16).
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. A taps the paperclip: eight tiles, no Capsule.
+2. A sends a 3 MB PDF: B sees the name and size, taps it, it opens in a PDF viewer.
+3. A sends an MP3: B plays it in the chat.
+4. A shares B's cousin C (a MandM user) and a phone contact: B taps "Message" on C's card; "Add to contacts" on the other.
+5. A sends current location: B sees the map preview and opens it in Google Maps at the same spot.
+6. A shares the memory "Diwali 2025": B opens it read-only and sees its photos and text.
+7. A deletes that memory: B's card says "Memory no longer available".
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-43 (14:00), Mobile-28 (12:00), Mobile-29 (14:00). Total 40:00.
+Decision D-21 (file types and sizes; what a shared memory lets chat members see). Built on the default until answered.
+Out of scope: Capsule tile, live location, sharing a whole vault, document previews (first page thumbnail).
+```
+
+The task cards for this story follow. The mobile cards are Mobile-28 and Mobile-29.
+
+#### Backend-43 · Chat message kinds: document, audio, contact, location, memory
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-43] Chats: new message kinds document, audio, contact, location and memory, with uploads, validation, previews and push text` | Akshara Peraka | Normal | 14:00 | `backend,chat,media` |
+
+**Description**
+
+```text
+Goal
+Let a chat message be a document, an audio file, a contact card, a location or a shared memory.
+Today SEND_KINDS = text | photo | video | voice (backend/src/chats/chats.dto.ts).
+
+New kinds on POST /chats/{id}/messages (all keep clientId idempotency, replyToId, rate limit)
+- document { mediaId, body? (caption) }
+  Upload: POST /uploads { purpose: "chat", chatId, kind: "document", fileName, mimeType, sizeBytes }.
+  Default (D-21): up to 100 MB; allowed: pdf, doc/docx, xls/xlsx, ppt/pptx, txt, csv, rtf, odt/ods/odp,
+  zip, plus images sent "as file". Refused: apk, exe, bat, sh, js and other executables (422).
+  Stored file name kept for display; the download URL sets Content-Disposition with that name.
+- audio { mediaId, body? }
+  Audio file (mp3, m4a, aac, wav, ogg, opus, flac), up to 100 MB; durationSeconds read on upload.
+- contact { contact: one of
+    { userId }                                           -> server fills name, username, avatarUrl
+    { name (1..100), phones: [..5] (E.164), emails: [..5] } -> stored as given }
+  No upload. A MandM user card also returns relation (family | connected | requested | none), so the
+  app knows whether to show "Message" or "Request".
+- location { location: { lat (-90..90), lng (-180..180), name? (max 100), address? (max 200) } }
+  No upload. Static map image is drawn by the app (no server map key).
+- memory { memoryId, body? }
+  The sender must be able to read the memory (RLS), else 404.
+  Default (D-21): chat members can read that one memory through the message, read-only:
+  GET /messages/{id}/memory -> { title, occurredAt, text, coverUrl, media: [ {url, thumbnailUrl, kind} ],
+  vaultName } — membership of the chat is checked, not the vault. If the memory is deleted or the
+  sender loses access, the card returns { unavailable: true } and the endpoint 410.
+  The card itself is returned with the message: { memoryId, title, occurredAt, coverThumbnailUrl, mediaCount }.
+
+Everywhere a message is shown
+- GET messages, message.new (WS), reply quotes and the chat list preview carry the new fields:
+  document/audio { url, fileName, mimeType, sizeBytes, durationSeconds }, contact { … },
+  location { … }, memory { … }.
+- Preview / push text: "📄 <fileName>", "🎵 <fileName>", "👤 <name>", "📍 Location", "✨ <memory title>".
+- Delete for everyone removes the file (document, audio) and the memory link.
+- Chat files never appear in Media Hub, the timeline or search (as Backend-38).
+- Storage quota: documents and audio count against the sender's quota, as photos do.
+
+Data (migration slot 16)
+- messages.kind gains document, audio, contact, location, memory; messages.meta jsonb for
+  contact / location / memory card; media_assets gains file_name and the new chat kinds.
+- app_chat_shared_memory(message_id) SECURITY DEFINER: returns the memory only to chat members.
+
+Acceptance criteria
+- Each kind is accepted with valid input and refused with 422 for bad input (bad lat, exe file,
+  memory I cannot read -> 404, more than 5 phones).
+- A non-member gets 404 for the file URL and for GET /messages/{id}/memory.
+- Deleted memory -> card unavailable, endpoint 410.
+- Push and chat list previews use the texts above.
+- e2e for every kind; Postman examples for every kind.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Upload a PDF with purpose chat, kind document; send it -> B gets url, fileName, sizeBytes.
+2. Upload "setup.exe" -> 422.
+3. Send contact { userId: C } -> card with C's name and relation; send a phone contact -> stored as given.
+4. Send location { lat: 17.385, lng: 78.4867, name: "Charminar" } -> B gets it; lat 100 -> 422.
+5. Send memory { memoryId } that A owns -> B: GET /messages/{id}/memory -> photos and text.
+   A deletes the memory -> card unavailable, endpoint 410. D (not in the chat) -> 404.
+6. GET /chats -> last message preview "📄 Report.pdf".
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36, Backend-38 (built). Decision D-21 (default applies).
+Migration slot 16, needs the database reviewer (new kinds, meta column, function).
+[UserStory-17]
+```
+
+---
+
+### UserStory-18 · Reply and delete like WhatsApp: swipe to reply, jump to the quoted message, select many, clear and delete chats
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-18] User replies to messages and deletes messages and chats the way WhatsApp does` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,mobile` |
+
+**Description**
+
+```text
+As a user,
+I want to reply to any message quickly and tidy up my chats,
+so that conversations stay easy to follow and I control what stays on my phone.
+
+Already built (Backend-36, Mobile-21): long press a message -> Reply, Copy, Delete for me,
+Delete for everyone (within 1 hour, D-18); the reply shows a quote above the new message.
+This story adds what is still missing compared to WhatsApp.
+
+Acceptance criteria — Reply
+- Swipe a message to the right to reply (with a small vibration), as well as long press -> Reply.
+- The quote shows the sender's name and the text, or a thumbnail and "📷 Photo", "🎤 Voice message",
+  "📄 file name", "📍 Location", "✨ memory title" for other kinds.
+- Tapping a quote scrolls to the original message and highlights it for a moment, loading older
+  messages if needed. If the original was deleted, the quote says "This message was deleted".
+- In a group: "Reply privately" opens the 1-to-1 chat with the sender, with the group message quoted
+  (only if I am allowed to chat with them, D-18/D-19).
+
+Acceptance criteria — Delete
+- Long press starts selection: tap more messages to select up to 100; the top bar shows the count
+  with Reply (one selected), Copy, Delete.
+- Delete asks: "Delete for everyone" (only if every selected message is mine and within 1 hour),
+  "Delete for me", "Cancel".
+- After delete for everyone: I see "You deleted this message", others see "This message was deleted".
+- Clear chat (⋮ menu and Contact info): removes all messages from this chat for me only.
+- Delete chat (long press in the chat list, or Contact info): removes the chat from my list and clears
+  it for me; it comes back if a new message arrives. A group must be left first ("Exit group and delete").
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. B swipes A's photo to the right: the reply bar shows the thumbnail and "📷 Photo"; B sends "Lovely".
+2. A taps the quote on "Lovely": the chat scrolls to the photo and highlights it.
+3. A taps a quote whose original is 300 messages up: older messages load and it scrolls there.
+4. In a group, B long presses C's message -> Reply privately: the chat with C opens, quote attached.
+5. A selects 3 of their own messages sent 5 minutes ago -> Delete for everyone: B sees
+   "This message was deleted" three times; A sees "You deleted this message".
+6. A selects one of B's messages -> only "Delete for me" is offered.
+7. A clears the chat: empty for A, unchanged for B. A deletes the chat: it leaves A's list;
+   B writes again: it is back for A with only the new message.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-44 (10:00), Mobile-30 (12:00). Total 22:00.
+No new decision: the delete window stays 1 hour (D-18).
+Out of scope: forward, star, pin, edit a sent message, undo "delete for me".
+```
+
+The task cards for this story follow. The mobile card is Mobile-30.
+
+#### Backend-44 · Reply privately, jump to a reply, delete many messages, clear chat, delete chat
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-44] Chats: richer reply quotes, reply privately from a group, delete up to 100 messages at once, clear chat and delete chat for me` | Akshara Peraka | Normal | 10:00 | `backend,chat` |
+
+**Description**
+
+```text
+Goal
+Fill the gaps between what Backend-36 built (replyToId, DELETE /messages/{id}?for=) and WhatsApp.
+
+Reply
+- The replyTo object on every message carries enough to draw the quote without another call:
+  { id, senderId, senderName, kind, text (first 200 chars), thumbnailUrl, fileName, deleted,
+    chatId (only for a private reply) }.
+- Jump to the quoted message: GET /chats/{id}/messages?around={replyTo.id} (from Backend-41).
+- Reply privately: POST /chats/{directId}/messages { …, replyToId, replyToChatId }
+  allowed when I am a live member of replyToChatId, the quoted message is visible to me there, and
+  I may chat with its sender (app_chat_can_reach). The quote is stored as a snapshot
+  (messages.reply_snapshot jsonb) so the other person sees it without being in the group's history.
+
+Delete many
+POST /messages/delete { ids: [1..100], for: "me" | "everyone" }
+-> 200 { deleted: [ids], failed: [ { id, reason: not_found | not_mine | window_passed } ] }
+- "everyone": the whole call is refused with 409 and the failed list if any id is not mine or is past
+  the window (the app only offers it when all qualify), so nothing is half-deleted.
+- One message.deleted WS event per chat with all ids; files deleted as in Backend-38/43.
+- Every message returns deletedByMe: true when I deleted it for everyone ("You deleted this message").
+
+Clear chat (for me)
+POST /chats/{id}/clear -> 204
+- conversation_members.cleared_at = now(); messages created before it are hidden for me in messages,
+  media/links/docs, search and unread counts. Other members are not affected.
+- WS chat.cleared to my other sessions.
+
+Delete chat (for me)
+DELETE /chats/{id}?for=me -> 204
+- Direct chat: clears it (as above) and hides it from GET /chats (hidden_at) until a newer message arrives.
+- Group: only after I left (409 must_leave_first otherwise); the app does "leave + delete" in two calls.
+
+Data (migration slot 16a)
+- conversation_members.cleared_at, conversation_members.hidden_at; messages.reply_snapshot jsonb;
+  app_chat_delete_for_everyone() accepts an array; message read policy honours cleared_at.
+
+Acceptance criteria
+- Quote fields are right for every kind, and "deleted" once the original is deleted for everyone.
+- Reply privately is refused (403) when I may not chat with the sender, 404 when I cannot see the message.
+- Delete 100 at once in one call; 101 ids -> 400; mixed ownership with "everyone" -> 409, nothing deleted.
+- After clear, B's view is unchanged; my unread count is 0; old messages never come back through paging or search.
+- Deleted direct chat reappears with only the messages after the delete.
+- e2e for every rule; Postman examples.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A sends a photo; B replies with replyToId: GET messages -> replyTo { kind: photo, thumbnailUrl }.
+2. A deletes the photo for everyone: B's reply now has replyTo.deleted true.
+3. Group G (A, B, C): B replies privately to C's message in the direct chat with C -> C sees the snapshot quote.
+4. A: POST /messages/delete { ids: [3 own, 1 of B's], for: everyone } -> 409, nothing deleted.
+   Same with only the 3 own -> 200, B gets one message.deleted event with 3 ids.
+5. A: POST /chats/{id}/clear -> A's GET messages is empty; B's is unchanged.
+6. A: DELETE /chats/{id}?for=me -> gone from A's GET /chats; B sends "Hi" -> back with only "Hi".
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36 (built), Backend-41 (around=). Migration slot 16a, needs the database reviewer.
+[UserStory-18]
+```
+
+---
+
+### UserStory-19 · Status: share photos, videos and text for 24 hours, like WhatsApp
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-19] User posts a photo, video or text Status that their contacts can see for 24 hours, sees who viewed it, and gets replies in the chat` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,status,mobile` |
+
+**Description**
+
+```text
+As a user,
+I want to post a photo, video or text as my Status for 24 hours and see my family's Status updates,
+so that I can share everyday moments without sending a message to everyone, as on WhatsApp.
+
+Acceptance criteria
+- Where it lives (D-20 default): a row of round Status photos at the top of the Chats tab:
+  "My status" first, then people with new updates (coloured ring), then viewed ones (grey ring).
+- Post: from "My status": take a photo or video (up to 30 s), pick from the gallery, or write text on a
+  coloured background; add a caption. I can post several; they play in order.
+- Who sees it (D-20 default): "My contacts" = family who share a vault with me and people I am
+  connected with (D-18/D-19); or "My contacts except…"; or "Only share with…". Set in Status privacy;
+  applies to new updates.
+- Each update disappears after 24 hours. I can delete one sooner.
+- Viewer: full screen, progress bars at the top, tap right/left for next/previous, hold to pause,
+  swipe down to close; moves on to the next person automatically.
+- I see who viewed each of my updates and when (eye icon with the count).
+- Reply: from someone's Status I type a reply; it arrives in our 1-to-1 chat with the Status quoted.
+- Mute someone's Status: they move to a "Muted" section and their ring is never highlighted.
+- Blocked people (D-22) never see my Status.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. A posts a photo with caption "Sunday lunch" and a text status. B (family) sees A's ring at the top of Chats.
+2. B opens it: photo then text, progress bars; B's ring for A turns grey.
+3. A opens My status: "1 view", B with the time.
+4. B replies "Looks great": the chat A–B shows the reply with a thumbnail of the photo.
+5. A sets privacy "My contacts except… C" and posts again: C does not see the new update.
+6. B mutes A: A moves to "Muted". 24 hours later A's updates are gone for everyone.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-45 (16:00), Backend-46 (10:00), Mobile-31 (16:00), Mobile-32 (16:00). Total 58:00.
+Blocked by decision D-20 (where Status lives, who sees it, viewer list on/off, how long files are kept).
+Out of scope: status reactions (emoji), link previews in text status, forwarding a status,
+re-sharing someone else's status, music on status.
+```
+
+The task cards for this story follow. The mobile cards are Mobile-31 and Mobile-32.
+
+#### Backend-45 · Status: data model, post, feed, privacy and 24-hour expiry
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-45] Status: post photo/video/text updates, feed of contacts' updates, privacy (contacts / except / only), 24-hour expiry and clean-up` | Akshara Peraka | Normal | 16:00 | `backend,status,media` |
+
+**Description**
+
+```text
+Goal
+Store Status updates, show each person only the updates meant for them, and remove them after 24 hours.
+
+Post
+- Upload: POST /uploads { purpose: "status", kind: photo | video } — photo up to 16 MB,
+  video up to 30 s and 64 MB (longer -> 422; the app trims).
+- POST /statuses { clientId, kind: photo | video | text, mediaId?, text? (1..700, text kind),
+  background? (one of 12 colour tokens), font? (one of 5), caption? (max 700) }
+  -> 201 { id, …, createdAt, expiresAt = createdAt + 24 h }. Idempotent on clientId.
+- The audience is fixed when posted, from my Status privacy at that moment (as WhatsApp does).
+- Rate limit: 30 updates per 24 hours.
+
+Feed
+GET /statuses/feed
+-> { mine: { items: [ { id, kind, url, thumbnailUrl, text, background, font, caption,
+                        createdAt, expiresAt, viewCount } ] },
+     recent: [ { user: { id, name, avatarUrl }, items: [ … , viewed ] , allViewed, latestAt } ],
+     muted:  [ same shape ] }
+- recent = people with at least one live update for me, unviewed first, then newest first.
+- Signed URLs for media; expired updates never returned.
+GET /statuses/users/{userId} -> that person's live updates for me (404 if none or not allowed).
+DELETE /statuses/{id} (author) -> 204, file deleted.
+
+Privacy
+GET /statuses/privacy -> { mode: contacts | except | only, userIds: [] }
+PUT /statuses/privacy { mode, userIds } (userIds must be my contacts; max 500)
+"Contacts" = family who share a live vault with me + connected (accepted chat request) + verified
+email/phone chats (D-18). Default mode: contacts.
+
+Mute
+PUT /statuses/mutes/{userId} -> 204   DELETE /statuses/mutes/{userId} -> 204
+
+Expiry and clean-up
+- Read paths filter expires_at > now().
+- Worker job status_cleanup every 15 minutes: deletes files of updates expired more than
+  D-20 hours ago (default: at expiry, nothing kept) and the rows after 30 days (for view counts in logs).
+
+Data (migration slot 17)
+- statuses (id, user_id, client_id, kind, media_id, text, background, font, caption, created_at,
+  expires_at, deleted_at); status_audience (status_id, user_id) snapshot at post time;
+  status_privacy (user_id, mode) + status_privacy_list (user_id, member_id);
+  status_mutes (user_id, muted_user_id); media_assets.purpose gains status.
+- RLS: author reads own; a viewer reads a status only when listed in status_audience, not expired,
+  not deleted, and not blocked (Backend-42). Status files are readable on the same rule.
+- Status files never appear in Media Hub, the timeline or search; they count against storage only while live.
+
+Acceptance criteria
+- Only people in the audience at post time see an update; C excluded by "except" gets 404 on it.
+- Expired -> gone from feed and 404 on the file within 15 minutes of expiry.
+- Video over 30 s -> 422. Text over 700 -> 422.
+- Feed with 200 contacts posting answers in under 300 ms.
+- e2e for posting, privacy modes, mute, delete, expiry (clock moved forward); Postman examples.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A uploads a photo with purpose status; POST /statuses { kind: photo, mediaId, caption } -> 201 with expiresAt.
+2. B (family): GET /statuses/feed -> A under recent with 1 unviewed item.
+3. A: PUT /statuses/privacy { mode: except, userIds: [C] }; posts a text status.
+   C: feed shows only A's first update; GET the second -> 404.
+4. B: PUT /statuses/mutes/{A} -> A moves to muted.
+5. Move the clock 24 h + 15 min, run status_cleanup: feed empty, file URL 404.
+```
+
+**Additional Information**
+
+```text
+Blocked by decision D-20. Depends on: Backend-36, Backend-39 (contacts), Backend-42 (blocks; build
+without it and add the check when it lands). Migration slot 17, needs the database reviewer.
+[UserStory-19]
+```
+
+#### Backend-46 · Status: views, viewers list, replies into the chat, live updates
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-46] Status: mark viewed, viewers list for the author, reply to a status as a chat message, WebSocket events` | Akshara Peraka | Normal | 10:00 | `backend,status,chat,realtime` |
+
+**Description**
+
+```text
+Goal
+Show who saw my Status, let people reply to it in our chat, and keep the Status row live.
+
+Views
+- POST /statuses/{id}/views -> 204 (idempotent; first view time kept). Only the audience.
+- GET /statuses/{id}/viewers?cursor= (author only) -> [ { user: { id, name, avatarUrl }, viewedAt } ],
+  newest first; viewCount on the author's items.
+- D-20 default: views are always recorded (no "read receipts off" setting in this release).
+
+Reply to a status
+- POST /chats/{directId}/messages { clientId, kind: text, body, replyToStatusId }
+  or POST /statuses/{id}/reply { clientId, body } which finds or creates the direct chat with the author
+  (only when I may chat with them) and posts the message.
+- The message stores a status snapshot (messages.status_snapshot jsonb: statusId, kind,
+  thumbnailUrl or text, background) so the quote still shows after the status expires
+  ("Status" label + thumbnail, like WhatsApp). The thumbnail is copied as a small chat file so it
+  outlives the status file.
+- Normal chat push to the author ("B replied to your status").
+- Not allowed after the status expired (410) or for someone outside its audience (404).
+
+Live updates (reuse the chat WebSocket, Backend-37)
+- status.new { userId } to everyone in the audience who is connected (the row gets a coloured ring).
+- status.deleted { userId, statusId } and status.expired handled the same way.
+- status.viewed { statusId, viewCount } to the author.
+- No push for a new Status (WhatsApp does not notify).
+
+Data (extends migration slot 17)
+- status_views (status_id, viewer_id, viewed_at), PK on the pair; RLS: author reads all, viewer reads own.
+- messages.status_snapshot jsonb.
+
+Acceptance criteria
+- Viewing twice keeps one row and the first time; only the author can list viewers.
+- Reply lands in the direct chat with the snapshot; still shows after the status is gone.
+- A user with no chat allowed with the author cannot reply (403).
+- Audience members connected to the socket get status.new within 1 s; others get nothing.
+- e2e for views, viewers, reply rules and events; Postman examples.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. B: POST /statuses/{id}/views twice -> A's viewCount 1; A: GET viewers -> B with one time.
+2. C (in the audience, not the author): GET viewers -> 403. D (not in the audience) -> 404.
+3. B: POST /statuses/{id}/reply { body: "Looks great" } -> message in chat A–B with status_snapshot.
+4. 24 h later: the message still shows the snapshot thumbnail; replying again -> 410.
+5. A posts while B is connected: B gets status.new; D (not in audience) gets nothing.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-45, Backend-37 (WebSocket), Backend-31 (push). Decision D-20.
+[UserStory-19]
 ```
 
 ---
@@ -4237,6 +4943,399 @@ Depends on: Backend-40 contract, Backend-33 / Mobile-18 (avatar upload), MOB-03.
 
 ---
 
+#### Mobile-26 · Contact info screen (tap the name at the top of a chat)
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-26] Chats: tapping the name in a 1-to-1 chat opens Contact info (photo, about, media strip, mute, media visibility, groups in common, clear, block, report)` | — | Normal | 14:00 | `mobile,chat` |
+
+**Description**
+
+```text
+Story: UserStory-16. Design: the lead's WhatsApp contact info screenshot (2026-12-16), in MandM colours.
+
+Today: ChatHeader (feature/chats/ui/ConversationScreen.kt) is clickable only when chat.isGroup
+and opens GroupInfoScreen. A 1-to-1 header does nothing.
+
+Behaviour
+1. Tapping the photo or name in a 1-to-1 chat opens Contact info (GET /chats/{id}/info, Backend-41);
+   groups keep opening Group info.
+2. Top: back arrow, ⋮ menu (Share contact -> sends a contact message, Mobile-29).
+   Large round photo (tap -> full screen, pinch to zoom), name, @username,
+   "online" / "last seen today at 10:42", About line (hidden when empty).
+3. Button row: Search (opens the chat in search mode, Mobile-27) and Mute / Unmute.
+   No Voice, Video or Pay buttons (not in this release).
+4. "Media, links and docs  N >" with a horizontal strip of up to 8 thumbnails (video shows a play
+   icon and length). Tap the row -> Mobile-27; tap a thumbnail -> full-screen viewer.
+5. Manage storage: size of this chat's files ("213.4 MB"). Read-only in this release.
+6. Notifications: Mute 8 hours / 1 week / Always, or Unmute (PATCH /chats/{id}/mute).
+7. Media visibility: "Show newly downloaded media from this chat in your phone's gallery", on/off,
+   stored on the phone per chat (default off). When on, photos and videos received in this chat are
+   saved to Pictures/MandM via MediaStore.
+8. Groups in common: list with photo, name and member count; tap opens the group chat.
+9. Red rows at the bottom: Clear chat (confirm, Mobile-30), Block @username / Unblock, Report @username
+   (reason list, "Also block" tick). Block and Report are hidden until Backend-42 ships (D-22).
+10. If they blocked me: no photo, About or last seen (fields are null), as WhatsApp shows.
+11. Me -> Edit profile (Mobile-25) gains an "About" field (0..139 characters, counter).
+12. Loading skeleton, error + retry; updates live when presence changes (WebSocket presence event).
+
+Acceptance criteria
+- Header tap opens Contact info in 1-to-1 chats and Group info in groups.
+- Everything shown matches the API; mute and media visibility persist after restart.
+- No "Encryption" row and no call or pay buttons.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Open a chat with A and tap A's name: Contact info with A's photo, @username, last seen and About.
+2. Tap the photo: full screen. Back: Contact info.
+3. Mute 8 hours: the chat list shows the muted icon. Turn on Media visibility; A sends a photo: it is in the phone gallery.
+4. Groups in common: tap the group -> the group chat opens.
+5. Set your own About on Edit profile: another phone sees it in Contact info.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-41 contract, Backend-42 contract (block/report rows), Mobile-21, Mobile-25.
+Files: new feature/chats/ui/ContactInfoScreen.kt + ViewModel; ConversationScreen.kt (header click);
+feature/profile (About field).
+[UserStory-16]
+```
+
+#### Mobile-27 · Media, links and docs screen, and search inside a chat
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-27] Chats: Media / Links / Docs tabs for a chat, "Show in chat", and search inside a conversation with up/down` | — | Normal | 10:00 | `mobile,chat` |
+
+**Description**
+
+```text
+Story: UserStory-16. Opened from Contact info (Mobile-26) and from Group info.
+
+Behaviour
+1. Media, links and docs screen with three tabs (GET /chats/{id}/media?type=…, Backend-41):
+   - Media: grid of photos and videos, grouped by month ("December 2026"); tap -> full-screen viewer
+     that swipes through all media of the chat, with "Show in chat" in its menu.
+   - Links: rows with domain, URL and the message text; tap opens the browser (Custom Tabs);
+     long press -> Show in chat, Copy link.
+   - Docs: rows with file-type icon, name, size and date; tap opens the file (as in Mobile-28).
+   Paged on scroll; empty states "No media", "No links", "No documents".
+2. Search inside a chat: from Contact info / Group info "Search" or the chat's ⋮ menu -> "Search".
+   The top bar becomes a search field; results come from GET /chats/{id}/messages/search; the chat
+   jumps to the newest match (GET …/messages?around=) and highlights the words; up/down arrows move
+   between matches; "3 of 12"; "No results".
+3. "Show in chat" and search both use around=: if the message is not loaded, the chat reloads around it,
+   scrolls to it and flashes its background.
+
+Acceptance criteria
+- Tabs show the same counts as Contact info; deleted messages never show.
+- Search finds text in old messages that are not loaded yet and moves between them with the arrows.
+- Show in chat lands on the right message.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Contact info -> Media, links and docs: photos under "December 2026"; a link opens in the browser.
+2. Long press a link -> Show in chat: the chat scrolls to that message and highlights it.
+3. Search "lunch" in a chat with 500 messages: the newest match is shown, ↑ goes to older ones, "2 of 5".
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-41 contract, Mobile-26. Docs tab needs Backend-43 / Mobile-28 to have anything to show.
+[UserStory-16]
+```
+
+#### Mobile-28 · Paperclip sheet with eight tiles; documents and audio files
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-28] Chats: attach sheet with Gallery, Camera, Video, Document, Audio, Contact, Location, Memory; send, show and open documents and audio files` | — | Normal | 12:00 | `mobile,chat,media` |
+
+**Description**
+
+```text
+Story: UserStory-17. Design: the lead's attach-sheet mockup (2026-12-16), without the Capsule tile.
+
+Today: AttachSheet (feature/chats/ui/ChatsAttach.kt) has Gallery, Camera, Video, and its comment
+says the other tiles were left out because the server had no kinds for them. Backend-43 adds them.
+
+Behaviour
+1. Sheet layout as the mockup, 3 per row: Gallery, Camera, Video / Document, Audio, Contact /
+   Location, Memory. Same tile style as today. Contact, Location and Memory open Mobile-29's flows.
+2. Document: system picker (ACTION_OPEN_DOCUMENT, several files up to 10). Before sending: list with
+   name and size, optional caption. Files over 100 MB or of a refused type (D-21) show a message and
+   are not sent.
+   Upload with POST /uploads { purpose: chat, kind: document, fileName, mimeType, sizeBytes }, progress
+   on the bubble, cancel, retry (the existing ChatMediaUploader + outbox).
+3. Document bubble: icon by type (PDF, Word, Excel, PowerPoint, ZIP, other), name, size, type label,
+   caption. Tap: download to the app cache with progress, then open with ACTION_VIEW through the
+   FileProvider; if no app can open it, "No app to open this file". Menu: Save to Downloads, Share.
+4. Audio: system picker for audio/*; the bubble shows a music icon, file name, play/pause, seek bar and
+   length. Only one audio or voice note plays at a time (reuse the voice note player).
+5. Chat list preview and reply quotes: "📄 Report.pdf", "🎵 Song.mp3".
+6. Offline: documents and audio queue in the outbox like photos.
+
+Acceptance criteria
+- The sheet shows eight tiles and no Capsule tile.
+- A PDF and a DOCX send, show with the right icon and size, and open on the other phone.
+- An MP3 plays inline with seeking; starting it stops a playing voice note.
+- An .apk is refused before upload with a clear message.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Tap the paperclip: eight tiles as in the mockup.
+2. Document -> pick a PDF and a DOCX -> send: two bubbles with progress, then sent.
+3. On the other phone tap the PDF: it downloads and opens in a PDF viewer. Menu -> Save to Downloads.
+4. Audio -> pick an MP3 -> it plays on the other phone; seek to the middle.
+5. Airplane mode, send a document, turn it off: it uploads and sends once.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-43 contract, Mobile-23 (uploader, player). Decision D-21 (types and sizes; default applies).
+[UserStory-17]
+```
+
+#### Mobile-29 · Share a contact, a location or a memory in a chat
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-29] Chats: Contact, Location and Memory tiles: pickers, bubbles and opening them` | — | Normal | 14:00 | `mobile,chat` |
+
+**Description**
+
+```text
+Story: UserStory-17. Opened from the Contact, Location and Memory tiles of Mobile-28.
+
+Contact
+1. Picker with two tabs: "On MandM" (my chat contacts, GET /chats/contacts) and "Phone"
+   (READ_CONTACTS asked only here; if refused, the tab explains and offers Settings).
+2. Phone contact: choose which numbers and emails to include (max 5 each), then send.
+3. Bubble: avatar or initials, name, "@username" for MandM people.
+   Button by relation: Message (opens the chat) / Request (chat request, Mobile-24) / Requested;
+   for a phone contact: "Add to contacts" (ACTION_INSERT with the name, numbers and emails).
+
+Location
+4. Map screen (Google Maps SDK for Android; needs a Maps API key in local.properties / CI secrets)
+   with my position (ACCESS_FINE_LOCATION asked here) and accuracy circle.
+   "Send your current location", or drag the map to place the pin and "Send this location".
+   Optional name: shown as the place name from the device Geocoder if available.
+5. Bubble: static map preview (Maps SDK lite mode) with the pin, name and address under it.
+   Tap opens the maps app (geo:lat,lng?q=lat,lng(name)).
+6. Location off or permission refused: message with a button to turn it on.
+
+Memory
+7. Picker: my memories, newest first, with search by title and vault filter (existing memories API),
+   each with cover, title and date. Select one -> preview card + optional caption -> Send.
+8. Bubble: cover image, title, date, "12 photos", vault name.
+   Tap -> read-only memory view (GET /messages/{id}/memory): photos (swipe, full screen) and text.
+   Unavailable (410 / unavailable: true) -> card shows "Memory no longer available".
+
+Previews in the chat list and reply quotes: "👤 Name", "📍 Location", "✨ Memory title".
+
+Acceptance criteria
+- All three send, show and open correctly on the other phone.
+- Permissions are asked only when the tile is used; refusing them never crashes and explains why.
+- A deleted memory shows the unavailable card.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Contact -> On MandM -> C: the other phone taps "Message" -> chat with C opens (or "Request").
+2. Contact -> Phone -> pick one with two numbers, keep one: "Add to contacts" fills that number.
+3. Location -> Send your current location: the other phone sees the map and opens Google Maps at that spot.
+4. Location -> drag the pin to another street -> Send this location.
+5. Memory -> "Diwali 2025" -> Send: the other phone opens it and swipes its photos.
+   Delete the memory: the card says "Memory no longer available".
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-43 contract, Mobile-28, Mobile-24 (Request button). Needs a Google Maps API key.
+Decision D-21 (what a shared memory shows; default applies).
+[UserStory-17]
+```
+
+#### Mobile-30 · Swipe to reply, jump to the quoted message, select many, clear and delete chats
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-30] Chats: swipe to reply, tap a quote to jump, reply privately, multi-select delete, clear chat and delete chat` | — | Normal | 12:00 | `mobile,chat` |
+
+**Description**
+
+```text
+Story: UserStory-18. Builds on Mobile-21, where long press -> Reply / Copy / Delete for me /
+Delete for everyone and the ReplyBar already exist (ConversationScreen.kt).
+
+Reply
+1. Swipe a bubble to the right past a threshold -> reply bar opens (haptic tick); the bubble springs back.
+2. Reply bar and quotes in bubbles show a thumbnail and a label for non-text kinds
+   ("📷 Photo", "🎥 Video", "🎤 Voice message 0:12", "📄 name", "🎵 name", "👤 name", "📍 Location",
+   "✨ title"), using the richer replyTo from Backend-44.
+3. Tap a quote -> scroll to the original and flash it; if not loaded, load around it
+   (GET …/messages?around=) and then scroll. Deleted original: "This message was deleted", not tappable.
+4. Group message menu: "Reply privately" (only when allowed) -> opens or creates the 1-to-1 chat
+   with the quote attached (replyToChatId).
+
+Delete
+5. Long press -> selection mode instead of the dropdown menu: the message is ticked, tap others to
+   add/remove (max 100); top bar: ✕, count, Reply (when one is selected), Copy, Delete.
+6. Delete dialog: "Delete for everyone" (only when all selected are mine, sent, and within 1 hour),
+   "Delete for me", "Cancel". Calls POST /messages/delete; the bubbles change at once and roll back on error.
+7. My deleted-for-everyone messages show "You deleted this message"; others' show "This message was deleted".
+8. Clear chat: ⋮ menu and Contact info -> "Clear this chat?" -> POST /chats/{id}/clear; local cache
+   (Room) cleared for that chat too.
+9. Delete chat: long press a row in the chat list -> Delete chat (direct) or Exit group and delete
+   (leave, then DELETE /chats/{id}?for=me); also in Contact info. The row disappears; it comes back
+   when a new message arrives (WebSocket / next refresh).
+
+Acceptance criteria
+- Swipe and long press both start a reply; quotes jump correctly, also to unloaded messages.
+- Multi-select delete works for 1..100 messages with the right options offered.
+- Clear and delete chat change only my phone and account, never the other person's.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Swipe a photo to the right: reply bar with thumbnail. Send.
+2. Tap the quote: it scrolls to the photo and flashes it. Tap a quote 300 messages up: it loads and scrolls.
+3. Group: long press C's message -> Reply privately -> chat with C opens with the quote.
+4. Select 3 of your recent messages -> Delete -> Delete for everyone: the other phone sees 3 deleted messages.
+5. Select one of theirs: only "Delete for me".
+6. ⋮ -> Clear chat: empty here, unchanged on the other phone. Chat list -> long press -> Delete chat: gone;
+   the other phone writes: it is back with only the new message.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-44 contract, Backend-41 (around=), Mobile-21, Mobile-22.
+[UserStory-18]
+```
+
+#### Mobile-31 · Status row and full-screen Status viewer
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-31] Status: row of Status rings at the top of Chats, full-screen viewer with progress bars, mark viewed, mute, reply` | — | Normal | 16:00 | `mobile,status` |
+
+**Description**
+
+```text
+Story: UserStory-19. Place in the app per D-20 (default: top of the Chats tab).
+
+Behaviour
+1. Status row at the top of the Chats tab (GET /statuses/feed, Backend-45): "My status" first
+   (my photo with a + badge, or a ring when I have updates), then "Recent" (coloured ring, unviewed first),
+   then "Viewed" (grey ring). The ring is split into segments, one per update. "Muted" people are in a
+   collapsed section at the end of a "See all" Status screen.
+2. Viewer (full screen, dark): segmented progress bars, name, avatar and "15 minutes ago" at the top.
+   Photo: 5 s. Video: its length (max 30 s), sound on. Text: 5 s, on its background with its font.
+   Caption at the bottom.
+3. Gestures: tap right = next, tap left = previous, hold = pause, swipe down = close,
+   at the end of a person -> next person with unviewed updates; swipe left/right = next/previous person.
+4. Each update shown -> POST /statuses/{id}/views (queued offline, sent once).
+5. Reply: "Reply" field at the bottom (swipe up or tap); sending posts POST /statuses/{id}/reply
+   (Backend-46) and shows "Reply sent"; the viewer pauses while typing. Hidden when I cannot chat with them.
+6. ⋮ in the viewer: Mute <name> / Unmute, View contact (Contact info, Mobile-26).
+7. Live: status.new / status.deleted (WebSocket) refresh the row; expired updates drop out on time.
+8. Images and the next update are preloaded; videos stream. Feed cached for instant start.
+
+Acceptance criteria
+- Unviewed people come first with a coloured ring; after viewing, the ring turns grey.
+- Progress, gestures and auto-advance work as described.
+- A reply arrives in the 1-to-1 chat with the status quoted.
+- Muted people never show a coloured ring and sit in Muted.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Another phone posts a photo and a text status: the Chats tab shows its ring with 2 segments.
+2. Open it: photo for 5 s, then the text; hold to pause; swipe down to close; the ring is grey.
+3. Reply "Nice!": the chat with them shows the reply with the photo thumbnail.
+4. ⋮ -> Mute: they move to Muted.
+5. The other phone deletes an update: it disappears from the row without refreshing.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-45 and Backend-46 contracts, Mobile-21, Mobile-22 (WebSocket). Decision D-20.
+[UserStory-19]
+```
+
+#### Mobile-32 · Post a Status, Status privacy, viewers list
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-32] Status: post photo, video or text status with caption, Status privacy screen, My status list with viewers and delete` | — | Normal | 16:00 | `mobile,status,media` |
+
+**Description**
+
+```text
+Story: UserStory-19.
+
+Post
+1. From "My status": camera button (photo, or hold for video) and pencil button (text status).
+   Camera screen also opens the gallery (photos and videos, up to 10 at once).
+2. Video over 30 s: trim screen to choose a 30 s part (Media3 Transformer), then upload.
+3. Editor: caption (max 700), and for photos crop/rotate. Send -> each item uploads
+   (POST /uploads { purpose: status }) then POST /statuses with a clientId; progress on "My status";
+   failures show "Tap to retry". Works through the outbox when offline.
+4. Text status: full-screen coloured background, large centred text (max 700), buttons to change
+   background (12 colours) and font (5), Send.
+
+Privacy
+5. Status privacy screen (⋮ on the Status row -> Status privacy):
+   "My contacts", "My contacts except…", "Only share with…", each "…" opening a contact picker with search
+   and Select all. Shows "Changes apply to status updates you send after this." Save -> PUT /statuses/privacy.
+
+My status
+6. My status list: each update with thumbnail, time, eye icon + view count; tap -> plays it; swipe up
+   (or eye icon) -> viewers list (GET /statuses/{id}/viewers): avatar, name, time; live updates via
+   status.viewed. ⋮ -> Delete (confirm) -> DELETE /statuses/{id}; Share is not in this release.
+7. Updates show "Expires in 3 h" on long press info.
+
+Acceptance criteria
+- Photo, video (trimmed to 30 s) and text statuses post and show on contacts' phones.
+- Privacy "except" and "only" take effect for new updates, as shown on another phone.
+- View counts and the viewers list are correct and update live; delete removes the update for everyone.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. My status -> camera -> photo -> caption "Sunday lunch" -> Send: progress, then a ring on My status.
+2. Pick a 50 s video: the trim screen appears; send 30 s.
+3. Pencil -> type, change background twice -> Send: contacts see the same colour and font.
+4. Status privacy -> My contacts except… -> C -> Save; post again: C sees only the older updates.
+5. Another phone views: My status shows 1 view; viewers list shows the name and time.
+6. Delete an update: it disappears on the other phone.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-45 and Backend-46 contracts, Mobile-31. Decision D-20.
+[UserStory-19]
+```
+
+---
+
 #### Mobile work for the carried-over stories
 
 | Story                             | Mobile task                         | Note                                                                             |
@@ -4363,3 +5462,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-11 | **Chats built (Backend-36, 37, 38), on the D-18 defaults** (family plus verified email/phone contacts, groups up to 50, not end-to-end encrypted, delete for everyone within 1 hour). REST under `/chats` and `/messages`; WebSocket `wss://<api>/api/v1/ws` (events, typing, receipts, presence; Redis pub/sub with `REDIS_URL`, in-process without it); chat photos, videos and voice notes through `POST /uploads` with `purpose: chat`; push through the worker (`chat_push` jobs). Migrations 0036 and 0037 (slot 13). New env `REDIS_URL`; `docker compose up -d redis` for local. k6 script `backend/scripts/load/chat-ws.k6.js`. Not yet run: e2e and migrations (no local database at the time). |
 | 2026-12-15 | **Find people and chat requests, like Instagram.** New story **UserStory-14** with **Backend-39** user search by username, chat requests (send, accept, delete, cancel), group invites (14:00, Akshara Peraka) and **Mobile-24** Find people, Requests and group invites (16:00, owner not yet assigned). New decision **D-19**, decided by the lead: anyone can find anyone by username; outside shared vaults only a request, with no message, and chatting starts after Accept; family chats directly as before; a request not accepted stays open and the sender is never told; one open request per pair. Migration slot 14 reserved. To confirm: groups "like Instagram" (strangers get an invite), re-sending after cancelling, blocking/reporting. Backend total 228:00 → 242:00, mobile total 132:00 → 148:00. |
 | 2026-12-16 | **Update profile.** New story **UserStory-15** (edit my name, profile photo, time zone and language) with **Backend-40** `PATCH /users/me` (06:00, Akshara Peraka; built, in review: no migration, 422 per field, audit-logged as `user.profile_updated`, `GET /users/me` gains `locale`) and **Mobile-25** Me → Edit profile (08:00, owner not yet assigned). Email and phone stay read-only (D-3); username keeps its own route. Backend total 242:00 → 248:00, mobile total 148:00 → 156:00. |
+| 2026-12-16 | **Chats like WhatsApp: contact info, attachments, reply/delete, Status.** Four new stories, all tasks on Akshara Peraka (backend) with mobile owners not yet assigned. **UserStory-16** Contact info (tap the name at the top of a 1-to-1 chat; today only groups open an info screen): **Backend-41** contact info, About on the profile, media/links/docs per chat, search inside a chat, `around=` jump (12:00), **Backend-42** block and report (08:00, waits for new decision **D-22**), **Mobile-26** Contact info screen (14:00), **Mobile-27** media/links/docs tabs and in-chat search (10:00). No call, pay or encryption rows (no calls; not end-to-end, D-18). **UserStory-17** attachments from the lead's paperclip mockup without the Capsule tile: **Backend-43** message kinds document, audio, contact, location, memory (14:00), **Mobile-28** eight-tile sheet + documents and audio (12:00), **Mobile-29** contact, location, memory (14:00); new decision **D-21**. **UserStory-18** reply and delete: long-press Reply / Delete for me / everyone are already built (Backend-36, Mobile-21); **Backend-44** (10:00) and **Mobile-30** (12:00) add swipe to reply, jump to the quoted message, reply privately, delete up to 100 at once, clear chat and delete chat. **UserStory-19** Status (24 hours): **Backend-45** post, feed, privacy, expiry (16:00), **Backend-46** views, viewers, replies into the chat, live events (10:00), **Mobile-31** Status row + viewer (16:00), **Mobile-32** post, privacy, viewers (16:00); new decision **D-20**. Migration slots 15, 15a, 16, 16a, 17 reserved. Backend total 248:00 → 318:00, mobile total 156:00 → 250:00. |
