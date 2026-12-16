@@ -1,0 +1,14 @@
+$kind: http-request
+name: "DELETE /chats/{id}?for=me"
+description: "204. Clears the chat for me and drops it from GET /chats until a newer message reaches me (it comes back with only the new messages). A group: leave it first (409 code must_leave_first); a left group stays gone. chat.cleared { deleted: true } to my other sessions. for=everyone → 400."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}?for=me"
+method: DELETE
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('204', () => pm.response.to.have.status(204));
+    language: text/javascript
+examples: ./.resources/DELETE -chats-{id}.resources/examples
+order: 5000

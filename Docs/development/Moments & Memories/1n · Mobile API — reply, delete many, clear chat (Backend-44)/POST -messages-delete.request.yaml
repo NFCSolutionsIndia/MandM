@@ -1,0 +1,26 @@
+$kind: http-request
+name: "POST /messages/delete"
+description: "ids: 1..100 (101 → 400). for \"me\": what you can read is hidden for you; the rest come back as not_found. for \"everyone\": all or nothing — if any id is not_found, not_mine or window_passed (1 hour), 409 with the failed list and NOTHING is deleted. Chat files go with the messages. One message.deleted event per chat with messageIds."
+url: "{{baseUrl}}/api/v1/messages/delete"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "ids": [
+        "0193a2f0-0000-7000-8000-000000000405",
+        "0193a2f0-0000-7000-8000-000000000406",
+        "0193a2f0-0000-7000-8000-000000000407"
+      ],
+      "for": "everyone"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/POST -messages-delete.resources/examples
+order: 3000

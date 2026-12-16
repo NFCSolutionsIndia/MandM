@@ -1,0 +1,24 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (reply)"
+description: "A reply in the same chat: replyToId only. The quote is drawn from replyTo; deleted: true once the original is deleted for everyone (text, thumbnailUrl and fileName are then null)."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "text",
+      "body": "Lovely",
+      "replyToId": "{{messageId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (reply).resources/examples
+order: 1000

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -23,6 +24,7 @@ import {
   SEND_LIMIT,
   type AddMembersDto,
   type ContactsDto,
+  type DeleteManyDto,
   type CreateGroupDto,
   type ListChatsDto,
   type ListMessagesDto,
@@ -81,11 +83,6 @@ type MessageRow = {
   created_at: Date | string;
   deleted_for_everyone: boolean;
   reply_to_id: string | null;
-  r_kind: string | null;
-  r_body: string | null;
-  r_sender_id: string | null;
-  r_deleted: boolean | null;
-  r_meta: MessageMeta | null;
   media_id: string | null;
   media_kind: string | null;
   storage_key: string | null;
@@ -98,6 +95,13 @@ type MessageRow = {
   bytes: string | null;
   file_name: string | null;
   status: 'sent' | 'delivered' | 'read' | null;
+};
+
+/** Backend-44: what a reply quotes, from `app_chat_reply_quotes()`. */
+type QuoteRow = {
+  message_id: string; id: string; chat_id: string | null; sender_id: string | null; sender_name: string | null;
+  sender_deleted: boolean | null; kind: string; body: string | null; deleted: boolean; meta: MessageMeta | null;
+  media_kind: string | null; storage_key: string | null; thumb_key: string | null; file_name: string | null;
 };
 
 /** Backend-43: a MandM user shared as a contact, as the reader sees them. */
@@ -404,7 +408,10 @@ export class ChatsService {
         if (blocked.rows[0]?.b) throw chatBlocked();
         await this.assertNotFlooding(tx);
 
-        if (dto.replyToId) {
+        let snapshot: Record<string, unknown> | null = null;
+        if (dto.replyToId && dto.replyToChatId && dto.replyToChatId !== chatId) {
+          snapshot = await this.privateQuote(tx, chatId, dto.replyToChatId, dto.replyToId);
+        } else if (dto.replyToId) {
           const target = await tx.execute(sql`
             SELECT 1 FROM messages WHERE id = ${dto.replyToId} AND conversation_id = ${chatId}
           `);
@@ -413,10 +420,12 @@ export class ChatsService {
         const meta = await this.attachmentMeta(tx, chatId, dto);
 
         const inserted = await tx.execute<{ id: string }>(sql`
-          INSERT INTO messages (id, conversation_id, sender_id, client_id, kind, body, media_id, reply_to_id, meta)
+          INSERT INTO messages (id, conversation_id, sender_id, client_id, kind, body, media_id, reply_to_id, meta,
+                                reply_snapshot)
           VALUES (uuid_generate_v7(), ${chatId}, app_current_user(), ${dto.clientId}, ${dto.kind},
                   ${dto.body?.trim() ? dto.body : null}, ${dto.mediaId ?? null}, ${dto.replyToId ?? null},
-                  ${meta ? JSON.stringify(meta) : null}::jsonb)
+                  ${meta ? JSON.stringify(meta) : null}::jsonb,
+                  ${snapshot ? JSON.stringify(snapshot) : null}::jsonb)
           ON CONFLICT (sender_id, client_id) DO NOTHING
           RETURNING id
         `);
@@ -481,7 +490,7 @@ export class ChatsService {
       const result = await chatErrors(() =>
         this.db.tx(async (tx) => {
           const r = await tx.execute<{ chat_id: string }>(sql`
-            SELECT app_chat_delete_for_everyone(${messageId}, ${DELETE_FOR_EVERYONE_WINDOW}::interval) AS chat_id
+            SELECT app_chat_delete_for_everyone(${messageId}::uuid, ${DELETE_FOR_EVERYONE_WINDOW}::interval) AS chat_id
           `);
           const chatId = r.rows[0]!.chat_id;
           return { chatId, members: await this.liveMembersIn(tx, chatId) };
@@ -492,6 +501,7 @@ export class ChatsService {
         chatId: result.chatId,
         userIds: result.members,
         messageId,
+        messageIds: [messageId],
       });
       return;
     }
@@ -505,6 +515,94 @@ export class ChatsService {
         ON CONFLICT DO NOTHING
       `);
     });
+  }
+
+  /**
+   * `POST /messages/delete` (Backend-44): up to 100 at once. "me": each one I
+   * can read is hidden for me; the rest come back as not_found. "everyone":
+   * all or nothing — any id not mine, past the window or not found refuses the
+   * whole call (409 with the list). One `message.deleted` event per chat.
+   */
+  async deleteMany(dto: DeleteManyDto) {
+    const ids = [...new Set(dto.ids)];
+    if (dto.for === 'me') {
+      const visible = await this.db.tx(async (tx) => {
+        const r = await tx.execute<{ id: string }>(sql`
+          SELECT id FROM messages WHERE id = ANY (${uuidArray(ids)}::uuid[])
+        `);
+        const found = new Set(r.rows.map((x) => x.id));
+        if (found.size > 0) {
+          await tx.execute(sql`
+            INSERT INTO message_hidden (user_id, message_id)
+            SELECT app_current_user(), unnest(${uuidArray([...found])}::uuid[])
+            ON CONFLICT DO NOTHING
+          `);
+        }
+        return found;
+      });
+      return {
+        deleted: ids.filter((id) => visible.has(id)),
+        failed: ids.filter((id) => !visible.has(id)).map((id) => ({ id, reason: 'not_found' })),
+      };
+    }
+
+    const result = await chatErrors(() =>
+      this.db.tx(async (tx) => {
+        const r = await tx.execute<{ message_id: string; chat_id: string | null; reason: string | null }>(sql`
+          SELECT * FROM app_chat_delete_for_everyone(${uuidArray(ids)}::uuid[], ${DELETE_FOR_EVERYONE_WINDOW}::interval)
+        `);
+        const failed = r.rows.filter((x) => x.reason).map((x) => ({ id: x.message_id, reason: x.reason! }));
+        if (failed.length > 0) return { failed, byChat: new Map<string, { ids: string[]; members: string[] }>() };
+        const byChat = new Map<string, { ids: string[]; members: string[] }>();
+        for (const x of r.rows) {
+          const entry = byChat.get(x.chat_id!) ?? { ids: [], members: [] };
+          entry.ids.push(x.message_id);
+          byChat.set(x.chat_id!, entry);
+        }
+        for (const [chatId, entry] of byChat) entry.members = await this.liveMembersIn(tx, chatId);
+        return { failed, byChat };
+      }),
+    );
+
+    if (result.failed.length > 0) {
+      throw new ConflictException({
+        statusCode: HttpStatus.CONFLICT,
+        code: 'not_deletable_for_everyone',
+        message: 'Some messages cannot be deleted for everyone; nothing was deleted',
+        deleted: [],
+        failed: result.failed,
+      });
+    }
+    for (const [chatId, entry] of result.byChat) {
+      this.events.publish({
+        type: 'message.deleted',
+        chatId,
+        userIds: entry.members,
+        messageId: entry.ids[0]!,
+        messageIds: entry.ids,
+      });
+    }
+    return { deleted: ids, failed: [] };
+  }
+
+  /**
+   * `POST /chats/{id}/clear` and `DELETE /chats/{id}?for=me` (Backend-44): for
+   * me only. Messages until now are gone for me everywhere (list, search,
+   * media, unread); a deleted chat also leaves my chat list until a newer
+   * message reaches me. A group must be left first (409 must_leave_first).
+   */
+  async clearChat(chatId: string, hide: boolean) {
+    const clearedAt = await chatErrors(() =>
+      this.db.tx(async (tx) => {
+        const r = await tx.execute<{ at: Date | string }>(sql`SELECT app_chat_clear(${chatId}::uuid, ${hide}) AS at`);
+        return iso(r.rows[0]!.at)!;
+      }),
+    );
+    const me = ActorContext.userId();
+    if (me) {
+      // My other phones and tabs empty the chat (or drop it) too.
+      this.events.publish({ type: 'chat.cleared', chatId, userIds: [me], clearedAt, deleted: hide });
+    }
   }
 
   async contacts(dto: ContactsDto) {
@@ -631,11 +729,15 @@ export class ChatsService {
 
   private async presentMessages(tx: Tx, rows: MessageRow[]) {
     const me = ActorContext.userId();
+    const quotes = await this.replyQuotes(tx, rows);
     const ids = new Set<string>();
     for (const r of rows) {
       if (r.sender_id) ids.add(r.sender_id);
-      if (r.r_sender_id) ids.add(r.r_sender_id);
       for (const u of r.meta?.userIds ?? []) ids.add(u);
+    }
+    for (const q of quotes.values()) {
+      if (q.meta?.actorId) ids.add(q.meta.actorId);
+      for (const u of q.meta?.userIds ?? []) ids.add(u);
     }
     const people = await this.people(tx, [...ids]);
     const nameOf: NameOf = (id, subject) =>
@@ -653,24 +755,14 @@ export class ChatsService {
           kind: r.kind,
           text: r.deleted_for_everyone ? null : r.kind === 'system' ? systemText(r.meta, nameOf) : r.body,
           deleted: r.deleted_for_everyone,
+          /** Backend-44: "You deleted this message" (only the sender can delete for everyone). */
+          deletedByMe: r.deleted_for_everyone && mine,
           sender: sender && { id: sender.id, name: sender.name, avatarUrl: sender.avatarUrl },
           mine,
           /** The sender's ticks: sent ✓, delivered ✓✓, read ✓✓ blue. Others: null. */
           status: mine ? r.status : null,
           createdAt: iso(r.created_at),
-          replyTo: r.reply_to_id
-            ? {
-                id: r.reply_to_id,
-                kind: r.r_kind,
-                senderName: r.r_sender_id === me ? 'You' : (r.r_sender_id && people.get(r.r_sender_id)?.name) || null,
-                preview: r.r_kind
-                  ? previewText(
-                      { kind: r.r_kind, body: r.r_body, deleted: Boolean(r.r_deleted), meta: r.r_meta },
-                      nameOf,
-                    )
-                  : DELETED_TEXT,
-              }
-            : null,
+          replyTo: await this.presentQuote(r, quotes.get(r.id), nameOf),
           media: await this.presentMedia(r),
           contact: r.kind === 'contact' && !r.deleted_for_everyone ? await this.presentContact(r, contacts) : null,
           location: r.kind === 'location' && !r.deleted_for_everyone ? (r.meta?.location ?? null) : null,
@@ -678,6 +770,43 @@ export class ChatsService {
         };
       }),
     );
+  }
+
+  /** Backend-44: the quotes of the replies among these messages. */
+  private async replyQuotes(tx: Tx, rows: MessageRow[]): Promise<Map<string, QuoteRow>> {
+    const ids = rows.filter((r) => r.reply_to_id).map((r) => r.id);
+    if (ids.length === 0) return new Map();
+    const result = await tx.execute<QuoteRow>(sql`SELECT * FROM app_chat_reply_quotes(${uuidArray(ids)}::uuid[])`);
+    return new Map(result.rows.map((q) => [q.message_id, q]));
+  }
+
+  /**
+   * Everything the app needs to draw a quote without another call (Backend-44).
+   * `chatId` is set only on a private reply (the group it came from). A quote
+   * of a message deleted for everyone says `deleted` and shows nothing of it.
+   */
+  private async presentQuote(r: MessageRow, q: QuoteRow | undefined, nameOf: NameOf) {
+    if (!q) {
+      return r.reply_to_id
+        ? { id: r.reply_to_id, chatId: null, senderId: null, senderName: null, kind: null, text: null,
+            thumbnailUrl: null, fileName: null, deleted: true, preview: DELETED_TEXT }
+        : null;
+    }
+    const me = ActorContext.userId();
+    const picture = q.thumb_key ?? (q.media_kind === 'image' ? q.storage_key : null);
+    return {
+      id: q.id,
+      chatId: q.chat_id,
+      senderId: q.sender_id,
+      senderName: q.sender_id && q.sender_id === me ? 'You' : q.sender_deleted ? 'Deleted user' : q.sender_name,
+      kind: q.kind,
+      /** The first 200 characters of the text or caption. */
+      text: q.deleted || q.kind === 'system' ? null : q.body,
+      thumbnailUrl: picture && ['photo', 'video'].includes(q.kind) ? await this.sign(picture) : null,
+      fileName: q.kind === 'document' || q.kind === 'audio' ? q.file_name : null,
+      deleted: q.deleted,
+      preview: previewText({ kind: q.kind, body: q.body, deleted: q.deleted, meta: q.meta }, nameOf),
+    };
   }
 
   /** Backend-43: the MandM users shared as contacts in these messages, as the caller sees them. */
@@ -874,6 +1003,73 @@ export class ChatsService {
   }
 
   /**
+   * Reply privately (Backend-44): quote a message of another chat (a group) in
+   * my direct chat with its sender. I must still be in that chat and see the
+   * message (else 404), and be allowed to chat with its sender (else 403). The
+   * quote is kept as a snapshot, since the other person may not read that chat.
+   */
+  private async privateQuote(tx: Tx, chatId: string, fromChatId: string, messageId: string) {
+    const role = await tx.execute<{ r: string | null }>(sql`SELECT app_chat_role(${fromChatId}::uuid) AS r`);
+    if (!role.rows[0]?.r) throw new NotFoundException('No such message');
+
+    const found = await tx.execute<{
+      id: string; sender_id: string | null; kind: string; body: string | null; meta: MessageMeta | null;
+      deleted_for_everyone: boolean; media_kind: string | null; storage_key: string | null;
+      thumb_key: string | null; file_name: string | null;
+    }>(sql`
+      SELECT m.id, m.sender_id, m.kind, m.body, m.meta, m.deleted_for_everyone,
+             a.kind AS media_kind, a.storage_key, COALESCE(a.thumb_key, a.poster_key) AS thumb_key, a.file_name
+        FROM messages m
+        LEFT JOIN media_assets a ON a.id = m.media_id AND a.deleted_at IS NULL
+       WHERE m.id = ${messageId} AND m.conversation_id = ${fromChatId}
+    `);
+    const q = found.rows[0];
+    if (!q) throw new NotFoundException('No such message');
+    if (q.kind === 'system' || q.deleted_for_everyone || !q.sender_id) {
+      throw this.unprocessable('replyToId', 'this message cannot be replied to');
+    }
+    if (q.sender_id === ActorContext.userId()) {
+      throw this.unprocessable('replyToId', 'is your own message');
+    }
+
+    const reach = await tx.execute<{ ok: boolean }>(sql`SELECT app_chat_can_reach(${q.sender_id}::uuid) AS ok`);
+    if (!reach.rows[0]?.ok) {
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        code: 'cannot_reach',
+        message: 'You cannot chat with this person directly; send a chat request first',
+      });
+    }
+
+    const direct = await tx.execute<{ ok: boolean }>(sql`
+      SELECT EXISTS (
+        SELECT 1 FROM conversations c
+          JOIN conversation_members cm ON cm.conversation_id = c.id
+         WHERE c.id = ${chatId} AND c.kind = 'direct' AND cm.user_id = ${q.sender_id}
+      ) AS ok
+    `);
+    if (!direct.rows[0]?.ok) {
+      throw this.unprocessable('replyToChatId', 'reply privately in your direct chat with the sender');
+    }
+
+    const sender = (await this.people(tx, [q.sender_id])).get(q.sender_id);
+    return {
+      id: q.id,
+      chatId: fromChatId,
+      senderId: q.sender_id,
+      senderName: sender?.name ?? null,
+      kind: q.kind,
+      text: q.body ? q.body.slice(0, 200) : null,
+      meta: q.meta,
+      mediaKind: q.media_kind,
+      // Only a photo's own file stands in for a missing thumbnail.
+      storageKey: q.media_kind === 'image' ? q.storage_key : null,
+      thumbKey: q.thumb_key,
+      fileName: q.file_name,
+    };
+  }
+
+  /**
    * What a message keeps in `meta` besides its text (Backend-43), after
    * checking what it points at: the file is the caller's upload for this chat
    * (a voice note at most 20 MB and 15 minutes), the shared user is someone the
@@ -1022,8 +1218,6 @@ export function messageSql(where: SQL, ascending: boolean, limit: number): SQL {
   return sql`
     SELECT m.id, m.conversation_id, m.client_id, m.kind, m.body, m.sender_id, m.meta,
            m.created_at, m.deleted_for_everyone, m.reply_to_id,
-           r.kind AS r_kind, r.body AS r_body, r.sender_id AS r_sender_id,
-           r.deleted_for_everyone AS r_deleted, r.meta AS r_meta,
            a.id AS media_id, a.kind AS media_kind, a.storage_key, a.thumb_key, a.poster_key,
            a.width, a.height, a.duration_ms, a.mime, a.bytes, a.file_name,
            CASE WHEN m.sender_id = app_current_user() AND m.kind <> 'system' THEN (
@@ -1040,7 +1234,6 @@ export function messageSql(where: SQL, ascending: boolean, limit: number): SQL {
                 AND cm.joined_at <= m.created_at
            ) END AS status
       FROM messages m
-      LEFT JOIN messages r ON r.id = m.reply_to_id
       LEFT JOIN media_assets a ON a.id = m.media_id AND a.deleted_at IS NULL
      WHERE ${where}
        AND NOT EXISTS (SELECT 1 FROM message_hidden h

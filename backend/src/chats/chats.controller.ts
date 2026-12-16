@@ -19,6 +19,8 @@ import {
   chatSearchSchema,
   contactsSchema,
   createGroupSchema,
+  deleteChatSchema,
+  deleteManySchema,
   deleteMessageSchema,
   listChatsSchema,
   listMessagesSchema,
@@ -32,6 +34,7 @@ import {
   type ChatSearchDto,
   type ContactsDto,
   type CreateGroupDto,
+  type DeleteManyDto,
   type DeleteMessageDto,
   type ListChatsDto,
   type ListMessagesDto,
@@ -84,6 +87,27 @@ export class ChatsController {
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string) {
     return this.chats.get(id);
+  }
+
+  /**
+   * `DELETE /chats/{id}?for=me` → 204 (Backend-44): clears it for me and drops
+   * it from my list until a newer message arrives. A group: leave it first
+   * (409 must_leave_first).
+   */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteChat(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(deleteChatSchema)) _query: { for: 'me' },
+  ) {
+    await this.chats.clearChat(id, true);
+  }
+
+  /** `POST /chats/{id}/clear` → 204 (Backend-44): every message until now is gone for me only. */
+  @Post(':id/clear')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async clear(@Param('id', ParseUUIDPipe) id: string) {
+    await this.chats.clearChat(id, false);
   }
 
   /** `PATCH /chats/{id} { title?, avatarMediaId? }`: group admins. */
@@ -189,6 +213,16 @@ export class ChatsController {
 @Controller('messages')
 export class MessagesController {
   constructor(private readonly chats: ChatsService) {}
+
+  /**
+   * `POST /messages/delete { ids: [1..100], for }` → 200 `{ deleted, failed }`
+   * (Backend-44). "everyone" is all or nothing: 409 with `failed` otherwise.
+   */
+  @Post('delete')
+  @HttpCode(HttpStatus.OK)
+  async deleteMany(@Body(new ZodValidationPipe(deleteManySchema)) body: DeleteManyDto) {
+    return this.chats.deleteMany(body);
+  }
 
   /**
    * `GET /messages/{id}/memory` (Backend-43): the memory shared in a message,

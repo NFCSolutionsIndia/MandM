@@ -1,0 +1,25 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (reply privately)"
+description: "From a group, reply in your direct chat with the message's sender: replyToId + replyToChatId (the group). 404: you are no longer in that group or cannot see the message. 403 code cannot_reach: you may not chat with the sender directly (send a chat request). 422: not your direct chat with the sender, your own message, or a deleted/system message. The quote is a copy, so the other person sees it without reading the group; replyTo.chatId is the group."
+url: "{{baseUrl}}/api/v1/chats/{{directChatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "text",
+      "body": "I will!",
+      "replyToId": "{{messageId}}",
+      "replyToChatId": "{{groupChatId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (reply privately).resources/examples
+order: 2000

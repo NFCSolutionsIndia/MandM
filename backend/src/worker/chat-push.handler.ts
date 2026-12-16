@@ -75,7 +75,7 @@ export class ChatPushHandler {
                   FROM conversation_members x
                   JOIN messages mm
                     ON mm.conversation_id = x.conversation_id
-                   AND mm.created_at >= x.joined_at
+                   AND mm.created_at >= GREATEST(x.joined_at, COALESCE(x.cleared_at, x.joined_at))
                    AND mm.created_at <= COALESCE(x.left_at, 'infinity'::timestamptz)
                    AND mm.kind <> 'system'
                    AND mm.sender_id IS DISTINCT FROM x.user_id

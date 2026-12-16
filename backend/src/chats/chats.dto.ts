@@ -130,11 +130,16 @@ export const sendMessageSchema = z
     body: z.string().max(4000).optional(),
     mediaId: uuid.optional(),
     replyToId: uuid.optional(),
+    /** Backend-44, reply privately: the chat (a group) the quoted message is in. */
+    replyToChatId: uuid.optional(),
     contact: contactCardSchema.optional(),
     location: locationSchema.optional(),
     memoryId: uuid.optional(),
   })
   .superRefine((b, ctx) => {
+    if (b.replyToChatId && !b.replyToId) {
+      ctx.addIssue({ code: 'custom', path: ['replyToChatId'], message: 'needs replyToId' });
+    }
     const rule = TAKES[b.kind];
     const hasBody = Boolean(b.body && b.body.trim() !== '');
     if (rule.body === 'required' && !hasBody) {
@@ -160,6 +165,17 @@ export const deleteMessageSchema = z.object({
   for: z.enum(['me', 'everyone']).default('me'),
 });
 
+/** `POST /messages/delete` (Backend-44): 1 to 100 messages, for me or for everyone. */
+export const deleteManySchema = z
+  .object({
+    ids: z.array(uuid).min(1).max(100, 'at most 100 messages at once'),
+    for: z.enum(['me', 'everyone']),
+  })
+  .strict();
+
+/** `DELETE /chats/{id}?for=me` (Backend-44): only "for me" exists. */
+export const deleteChatSchema = z.object({ for: z.literal('me').default('me') });
+
 export const contactsSchema = z.object({
   q: z.string().trim().min(1).max(254).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -176,6 +192,7 @@ export type SendMessageDto = z.infer<typeof sendMessageSchema>;
 export type PointerDto = z.infer<typeof pointerSchema>;
 export type DeleteMessageDto = z.infer<typeof deleteMessageSchema>;
 export type ContactsDto = z.infer<typeof contactsSchema>;
+export type DeleteManyDto = z.infer<typeof deleteManySchema>;
 
 // ─── Backend-41: contact info, media/links/docs, search inside a chat ──────
 

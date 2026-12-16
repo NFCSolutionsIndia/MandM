@@ -1,0 +1,49 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{directChatId}}/messages"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "clientId": "{{$guid}}",
+        "kind": "text",
+        "body": "I will!",
+        "replyToId": "{{messageId}}",
+        "replyToChatId": "{{groupChatId}}"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0193a2f0-0000-7000-8000-000000000404",
+        "chatId": "0193a1b2-0000-7000-8000-0000000000c1",
+        "kind": "text",
+        "text": "I will!",
+        "deleted": false,
+        "deletedByMe": false,
+        "mine": true,
+        "status": "sent",
+        "createdAt": "2026-12-16T11:00:00.000Z",
+        "replyTo": {
+          "id": "0193a2f0-0000-7000-8000-000000000403",
+          "chatId": "0193a1b2-0000-7000-8000-0000000000c2",
+          "senderId": "0193a1b2-0000-7000-8000-000000000003",
+          "senderName": "Carl",
+          "kind": "text",
+          "text": "Who's bringing the cake?",
+          "thumbnailUrl": null,
+          "fileName": null,
+          "deleted": false,
+          "preview": "Who's bringing the cake?"
+        }
+      }
+order: 1000

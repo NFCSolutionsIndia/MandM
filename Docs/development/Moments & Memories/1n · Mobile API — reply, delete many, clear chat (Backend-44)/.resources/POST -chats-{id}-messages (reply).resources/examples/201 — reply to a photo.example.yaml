@@ -1,0 +1,48 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "clientId": "{{$guid}}",
+        "kind": "text",
+        "body": "Lovely",
+        "replyToId": "{{messageId}}"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0193a2f0-0000-7000-8000-000000000402",
+        "chatId": "0193a1b2-0000-7000-8000-0000000000c1",
+        "kind": "text",
+        "text": "Lovely",
+        "deleted": false,
+        "deletedByMe": false,
+        "mine": true,
+        "status": "sent",
+        "createdAt": "2026-12-16T11:00:00.000Z",
+        "replyTo": {
+          "id": "0193a2f0-0000-7000-8000-000000000401",
+          "chatId": null,
+          "senderId": "0193a1b2-0000-7000-8000-000000000001",
+          "senderName": "Asha",
+          "kind": "photo",
+          "text": "Goa!",
+          "thumbnailUrl": "https://r2.example/thumb?sig",
+          "fileName": null,
+          "deleted": false,
+          "preview": "📷 Goa!"
+        }
+      }
+order: 1000

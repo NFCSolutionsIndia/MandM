@@ -27,6 +27,9 @@ export async function chatErrors<T>(fn: () => Promise<T>): Promise<T> {
         throw chatBlocked();
       case 'MM409':
         throw new ConflictException(message);
+      case 'MML09':
+        // Backend-44: delete a group only after leaving it.
+        throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'must_leave_first', message });
       case 'MM429':
         throw new HttpException(
           { statusCode: HttpStatus.TOO_MANY_REQUESTS, message },

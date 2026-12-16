@@ -1,0 +1,14 @@
+$kind: http-request
+name: "POST /chats/{id}/clear"
+description: "204. For me only: every message until now is gone for me — messages, paging, search, media/links/docs, unread count and the chat list preview. Other members are not affected. chat.cleared { chatId, clearedAt, deleted: false } goes to my other sessions. 404 if I was never in the chat."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/clear"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('204', () => pm.response.to.have.status(204));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-clear.resources/examples
+order: 4000

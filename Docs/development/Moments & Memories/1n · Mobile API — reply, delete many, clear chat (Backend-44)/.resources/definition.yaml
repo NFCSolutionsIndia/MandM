@@ -1,0 +1,3 @@
+$kind: collection
+description: "Backend-44. replyTo on every message now carries { id, chatId (private reply only), senderId, senderName, kind, text (first 200 chars), thumbnailUrl, fileName, deleted, preview }; jump to it with GET /chats/{id}/messages?around={replyTo.id}. Every message has deletedByMe (\"You deleted this message\"). message.deleted events now carry messageIds (all ids of one call; messageId is the first). New event chat.cleared { chatId, clearedAt, deleted } to my own sessions."
+order: 5997

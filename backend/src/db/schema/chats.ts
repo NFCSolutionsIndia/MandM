@@ -103,6 +103,14 @@ export const conversationMembers = pgTable(
     mutedUntil: utcTimestamp('muted_until'),
 
     /**
+     * Backend-44. `cleared_at`: "Clear chat" — messages before it are gone for
+     * this member (the reading window starts here). `hidden_at`: "Delete chat" —
+     * left out of the chat list until a message newer than it reaches them.
+     */
+    clearedAt: utcTimestamp('cleared_at'),
+    hiddenAt: utcTimestamp('hidden_at'),
+
+    /**
      * Ticks. Message ids are UUIDv7, ordered by time, so "read up to X" is one
      * id and every message with `id <= X` counts as read. Only ever moved
      * forward.
@@ -153,6 +161,12 @@ export const messages = pgTable(
      * `app_chat_links(body)` when the message is sent; null when there are none.
      */
     links: text('links').array(),
+
+    /**
+     * A private reply (Backend-44): the quoted group message as it was, so the
+     * other person sees the quote without reading the group.
+     */
+    replySnapshot: jsonb('reply_snapshot'),
 
     createdAt: createdAt(),
     editedAt: utcTimestamp('edited_at'),

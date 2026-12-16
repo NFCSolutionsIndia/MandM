@@ -1,0 +1,40 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/messages/delete"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "ids": [
+          "0193a2f0-0000-7000-8000-000000000405",
+          "0193a2f0-0000-7000-8000-000000000406",
+          "0193a2f0-0000-7000-8000-000000000407",
+          "0193a2f0-0000-7000-8000-000000000408"
+        ],
+        "for": "everyone"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "statusCode": 409,
+        "code": "not_deletable_for_everyone",
+        "message": "Some messages cannot be deleted for everyone; nothing was deleted",
+        "deleted": [],
+        "failed": [
+          {
+            "id": "0193a2f0-0000-7000-8000-000000000408",
+            "reason": "not_mine"
+          }
+        ]
+      }
+order: 2000

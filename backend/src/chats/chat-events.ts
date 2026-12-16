@@ -17,7 +17,10 @@ import { ChatRedis } from './chat-redis.js';
  */
 export type ChatEvent =
   | { type: 'message.new'; chatId: string; userIds: string[]; senderId: string; message: unknown }
-  | { type: 'message.deleted'; chatId: string; userIds: string[]; messageId: string }
+  /** `messageIds` (Backend-44): every message deleted in this chat by one call; `messageId` is the first. */
+  | { type: 'message.deleted'; chatId: string; userIds: string[]; messageId: string; messageIds: string[] }
+  /** Backend-44: to my own sessions after Clear chat (`deleted`: Delete chat). */
+  | { type: 'chat.cleared'; chatId: string; userIds: string[]; clearedAt: string; deleted: boolean }
   | {
       type: 'receipt';
       chatId: string;

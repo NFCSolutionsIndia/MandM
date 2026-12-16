@@ -12,6 +12,8 @@ import {
   chatMediaSchema,
   chatSearchSchema,
   createGroupSchema,
+  deleteChatSchema,
+  deleteManySchema,
   listMessagesSchema,
   muteSchema,
   openDirectSchema,
@@ -372,5 +374,26 @@ describe('Backend-43: new message kinds', () => {
     bad({ kind: 'memory', memoryId: U, mediaId: U });
     bad({ kind: 'text', body: 'hi', location: { lat: 0, lng: 0 } });
     bad({ kind: 'photo', mediaId: U, memoryId: U });
+  });
+});
+
+describe('Backend-44: delete many, delete chat, reply privately', () => {
+  const id = (n: number) => `00000000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+  it('takes 1 to 100 ids, for me or everyone, and nothing else', () => {
+    const ids = Array.from({ length: 100 }, (_, i) => id(i));
+    expect(deleteManySchema.safeParse({ ids, for: 'everyone' }).success).toBe(true);
+    expect(deleteManySchema.safeParse({ ids: [...ids, id(100)], for: 'everyone' }).success).toBe(false);
+    expect(deleteManySchema.safeParse({ ids: [], for: 'me' }).success).toBe(false);
+    expect(deleteManySchema.safeParse({ ids: [id(1)], for: 'all' }).success).toBe(false);
+    expect(deleteManySchema.safeParse({ ids: [id(1)], for: 'me', extra: 1 }).success).toBe(false);
+  });
+  it('deletes a chat for me only', () => {
+    expect(deleteChatSchema.parse({})).toEqual({ for: 'me' });
+    expect(deleteChatSchema.safeParse({ for: 'everyone' }).success).toBe(false);
+  });
+  it('replyToChatId needs replyToId', () => {
+    const base = { clientId: id(1), kind: 'text', body: 'hi' };
+    expect(sendMessageSchema.safeParse({ ...base, replyToId: id(2), replyToChatId: id(3) }).success).toBe(true);
+    expect(sendMessageSchema.safeParse({ ...base, replyToChatId: id(3) }).success).toBe(false);
   });
 });
