@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /media/{id}/url (chat file)"
+description: "A chat file's URL for chat members only (404 for anyone else). Documents and audio files now return fileName and download with Content-Disposition: attachment; filename=\"Report.pdf\"."
+url: "{{baseUrl}}/api/v1/media/{{assetId}}/url"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -media-{id}-url (chat file).resources/examples
+order: 10000

@@ -1,0 +1,24 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (document)"
+description: "mediaId: your completed document upload for this chat; body is an optional caption. B gets media { type: \"document\", url, fileName, mimeType, sizeBytes }; the url downloads as fileName."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "document",
+      "mediaId": "{{assetId}}",
+      "body": "Q3 numbers"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (document).resources/examples
+order: 2000

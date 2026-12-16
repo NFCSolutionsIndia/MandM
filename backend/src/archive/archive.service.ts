@@ -14,7 +14,6 @@ import { DbService, type Tx } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import {
   avatarMimeAllowed,
-  CHAT_UPLOAD,
   chatMimeAllowed,
   type CreateMemoryDto,
   type StartUploadDto,
@@ -327,9 +326,10 @@ export class ArchiveService {
         storage_upload_id: string | null;
         bytes_total: string;
         status: string;
+        filename: string;
       }>(sql`
         SELECT id, intended_memory_id, intended_avatar_vault_id, intended_chat_id,
-               storage_upload_id, bytes_total, status
+               storage_upload_id, bytes_total, status, filename
           FROM upload_sessions
          WHERE id = ${uploadId} AND user_id = ${actor}
       `),
@@ -402,20 +402,22 @@ export class ArchiveService {
       });
     }
 
-    /** A chat file (Backend-38): the type the store holds, and a voice note at most 15 minutes. */
-    if (isChat) {
-      if (!['image', 'video', 'audio'].includes(kind) || !chatMimeAllowed(kind, mime)) {
-        throw new BadRequestException({
-          message: 'Validation failed',
-          errors: [{ field: 'contentType', message: `is not a ${kind} type a chat accepts` }],
-        });
-      }
-      if (kind === 'audio' && (measured.durationMs ?? 0) > CHAT_UPLOAD.voiceMaxMs) {
-        throw new BadRequestException({
-          message: 'Validation failed',
-          errors: [{ field: 'durationMs', message: 'a voice note may be at most 15 minutes' }],
-        });
-      }
+    /**
+     * A chat file (Backend-38, Backend-43): the type the store holds. A voice
+     * note's 15 minutes is checked when it is sent as one, since an audio
+     * file may be longer.
+     */
+    if (isChat && (!['image', 'video', 'audio', 'document'].includes(kind) || !chatMimeAllowed(kind, mime))) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: [{ field: 'contentType', message: `is not a ${kind} type a chat accepts` }],
+      });
+    }
+    if (!isChat && kind === 'document') {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: [{ field: 'kind', message: 'a document can only be sent in a chat' }],
+      });
     }
 
     // The ETag is not a SHA-256 for a multipart upload, so this is a
@@ -433,13 +435,13 @@ export class ArchiveService {
             -- vault is the one in the key, chosen at start (the sender's own).
             INSERT INTO media_assets
               (id, memory_id, purpose, conversation_id, vault_id, owner_id, kind, mime, bytes,
-               width, height, duration_ms, storage_key, checksum_sha256, transcode_status)
+               width, height, duration_ms, storage_key, checksum_sha256, transcode_status, file_name)
             VALUES (${this.storage.assetIdFromKey(s.storage_upload_id!)}::uuid, NULL, 'chat',
                     ${s.intended_chat_id}, ${s.storage_upload_id!.split('/')[1]}::uuid, ${actor},
                     ${kind}, ${mime}, ${object.bytes},
                     ${measured.width ?? null}, ${measured.height ?? null},
                     ${measured.durationMs ?? null},
-                    ${s.storage_upload_id}, ${checksum}, 'pending')
+                    ${s.storage_upload_id}, ${checksum}, 'pending', ${s.filename})
             RETURNING id
           `)
         : isAvatar
@@ -528,8 +530,8 @@ export class ArchiveService {
   /** A short-lived URL for one asset. */
   async mediaUrl(assetId: string) {
     const asset = await this.db.tx((tx) =>
-      tx.execute<{ storage_key: string; mime: string; bytes: string }>(sql`
-        SELECT storage_key, mime, bytes FROM media_assets
+      tx.execute<{ storage_key: string; mime: string; bytes: string; file_name: string | null }>(sql`
+        SELECT storage_key, mime, bytes, file_name FROM media_assets
          WHERE id = ${assetId} AND deleted_at IS NULL
       `),
     );
@@ -541,12 +543,14 @@ export class ArchiveService {
     // confirm that it does.
     if (!a) throw new NotFoundException();
 
-    const signed = await this.storage.presignDownload(a.storage_key);
+    // A chat document or audio file downloads under the name it was sent with (Backend-43).
+    const signed = await this.storage.presignDownload(a.storage_key, undefined, a.file_name ?? undefined);
 
     return {
       url: signed.url,
       mime: a.mime,
       bytes: Number(a.bytes),
+      fileName: a.file_name,
       expiresInSeconds: signed.expiresInSeconds,
     };
   }

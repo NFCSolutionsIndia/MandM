@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /chats/{id}/media?type=docs"
+description: "The Docs tab (Backend-41, filled by Backend-43): document messages, newest first; counts.docs in GET /chats/{id}/info. url downloads as fileName."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/media?type=docs&limit=50"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-media (docs).resources/examples
+order: 9000

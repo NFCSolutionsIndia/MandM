@@ -1,0 +1,28 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (location)"
+description: "location { lat -90..90, lng -180..180, name? (100), address? (200) }. The app draws the map; there is no server map key. No caption."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "location",
+      "location": {
+        "lat": 17.385,
+        "lng": 78.4867,
+        "name": "Charminar",
+        "address": "Char Kaman, Hyderabad"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (location).resources/examples
+order: 6000

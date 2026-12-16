@@ -8,6 +8,8 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  UnprocessableEntityException,
+  type PipeTransform,
 } from '@nestjs/common';
 import { z } from 'zod';
 
@@ -16,6 +18,7 @@ import { MEDIA_KIND } from '../shared/enums.js';
 import {
   createMemorySchema,
   listMemoriesSchema,
+  isExecutableUpload,
   startUploadSchema,
   mediaHubQuerySchema,
   mediaHubSummarySchema,
@@ -27,6 +30,24 @@ import {
 } from './archive.dto.js';
 import { ArchiveService } from './archive.service.js';
 import { MediaHubService } from './media-hub.service.js';
+
+/**
+ * A program or script is refused before anything else is checked (Backend-43):
+ * 422, not the 400 of an ordinary bad field, so the app can say "this type of
+ * file can't be sent" rather than "something is wrong".
+ */
+class RefuseExecutablesPipe implements PipeTransform {
+  transform(value: unknown) {
+    const v = (value ?? {}) as { purpose?: unknown; filename?: unknown; contentType?: unknown };
+    if (v.purpose === 'chat' && isExecutableUpload(v.filename, v.contentType)) {
+      throw new UnprocessableEntityException({
+        message: 'Validation failed',
+        errors: [{ field: 'filename', message: 'programs and scripts cannot be sent in a chat' }],
+      });
+    }
+    return value;
+  }
+}
 
 const completeUploadSchema = z.object({
   kind: z.enum(MEDIA_KIND),
@@ -93,7 +114,7 @@ export class ArchiveController {
   @Post('uploads')
   @HttpCode(HttpStatus.CREATED)
   async startUpload(
-    @Body(new ZodValidationPipe(startUploadSchema)) body: StartUploadDto,
+    @Body(new RefuseExecutablesPipe(), new ZodValidationPipe(startUploadSchema)) body: StartUploadDto,
   ) {
     return this.archive.startUpload(body);
   }

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
-import { previewText, type SystemMeta } from '../chats/chat-text.js';
+import { previewText, type MessageMeta } from '../chats/chat-text.js';
 import { DbService } from '../db/db.service.js';
 import type { ClaimedJob } from './job-queue.service.js';
 import { PushService, type PushMessage } from './push/push.service.js';
@@ -11,7 +11,7 @@ type MessageRow = {
   conversation_id: string;
   kind: string;
   body: string | null;
-  meta: SystemMeta | null;
+  meta: MessageMeta | null;
   sender_id: string | null;
   sender_name: string | null;
   deleted_for_everyone: boolean;

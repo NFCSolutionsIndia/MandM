@@ -320,6 +320,12 @@ export const mediaAssets = pgTable(
      */
     checksumSha256: varchar('checksum_sha256', { length: 64 }).notNull(),
 
+    /**
+     * The name the file was sent with (Backend-43, chat documents and audio):
+     * shown in the bubble and given to the download as Content-Disposition.
+     */
+    fileName: varchar('file_name', { length: 255 }),
+
     /** Release 2 de-duplication: near-identical images, not identical bytes. */
     perceptualHash: varchar('perceptual_hash', { length: 32 }),
 

@@ -1,0 +1,37 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/uploads"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "purpose": "chat",
+        "chatId": "{{chatId}}",
+        "kind": "document",
+        "filename": "setup.exe",
+        "contentType": "application/x-msdownload",
+        "bytes": 52000,
+        "clientId": "{{$guid}}"
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Validation failed",
+        "errors": [
+          {
+            "field": "filename",
+            "message": "programs and scripts cannot be sent in a chat"
+          }
+        ]
+      }
+order: 2000

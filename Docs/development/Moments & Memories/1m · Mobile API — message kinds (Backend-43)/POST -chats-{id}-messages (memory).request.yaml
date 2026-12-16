@@ -1,0 +1,24 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (memory)"
+description: "memoryId: a memory you can read (in one of your vaults), else 404. body is an optional caption. The card is { memoryId, unavailable: false, title, occurredAt, coverThumbnailUrl, mediaCount }; once the memory is deleted or you leave its vault it is { memoryId, unavailable: true }."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "memory",
+      "memoryId": "{{memoryId}}",
+      "body": "Remember this?"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (memory).resources/examples
+order: 7000

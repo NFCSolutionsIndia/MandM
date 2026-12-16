@@ -1,0 +1,43 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/messages/{{messageId}}/memory"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "memoryId": "0193a2f0-0000-7000-8000-0000000000e1",
+        "title": "Charminar morning",
+        "occurredAt": "2024-01-14T10:00:00.000Z",
+        "text": "We walked to Charminar.",
+        "coverUrl": "https://r2.example/p0?sig",
+        "media": [
+          {
+            "id": "0193a2f0-0000-7000-8000-0000000000b1",
+            "kind": "image",
+            "url": "https://r2.example/p0?sig",
+            "thumbnailUrl": "https://r2.example/p0-thumb?sig",
+            "width": 4032,
+            "height": 3024,
+            "durationSeconds": null
+          },
+          {
+            "id": "0193a2f0-0000-7000-8000-0000000000b2",
+            "kind": "video",
+            "url": "https://r2.example/v1?sig",
+            "thumbnailUrl": "https://r2.example/v1-poster?sig",
+            "width": 1920,
+            "height": 1080,
+            "durationSeconds": 12.4
+          }
+        ],
+        "vaultName": "Family"
+      }
+order: 1000

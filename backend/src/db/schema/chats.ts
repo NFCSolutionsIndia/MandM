@@ -141,7 +141,11 @@ export const messages = pgTable(
       onDelete: 'set null',
     }),
 
-    /** System messages: `{ action, actorId, userIds }`. */
+    /**
+     * System messages: `{ action, actorId, userIds }`. Backend-43: a
+     * `contact`, `location` or `memory` message keeps its card here
+     * (`{ contact }`, `{ location }`, `{ memory: { memoryId, title } }`).
+     */
     meta: jsonb('meta'),
 
     /**

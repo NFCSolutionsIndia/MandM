@@ -1,0 +1,22 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/media/{{assetId}}/url"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "url": "https://r2.example/chat/asset?sig",
+        "mime": "application/pdf",
+        "bytes": 52000,
+        "fileName": "Report.pdf",
+        "expiresInSeconds": 300
+      }
+order: 1000

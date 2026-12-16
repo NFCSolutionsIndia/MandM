@@ -295,6 +295,13 @@
       "when": 1797426638462,
       "tag": "0041_user_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797429911279,
+      "tag": "0042_chat_kinds",
+      "breakpoints": true
     }
   ]
 }

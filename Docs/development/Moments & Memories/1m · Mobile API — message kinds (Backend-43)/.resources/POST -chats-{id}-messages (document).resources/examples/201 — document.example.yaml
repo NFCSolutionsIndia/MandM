@@ -1,0 +1,57 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "clientId": "{{$guid}}",
+        "kind": "document",
+        "mediaId": "{{assetId}}",
+        "body": "Q3 numbers"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0193a2f0-0000-7000-8000-000000000043",
+        "chatId": "0193a1b2-0000-7000-8000-0000000000c1",
+        "clientId": "7c1e2a52-3c51-4c5a-9a37-2f1f3a3b9d10",
+        "kind": "document",
+        "text": "Q3 numbers",
+        "deleted": false,
+        "sender": {
+          "id": "0193a1b2-0000-7000-8000-000000000001",
+          "name": "Asha",
+          "avatarUrl": "https://r2.example/avatar?sig"
+        },
+        "mine": true,
+        "status": "sent",
+        "createdAt": "2026-12-16T11:00:00.000Z",
+        "replyTo": null,
+        "media": {
+          "id": "0193a2f0-0000-7000-8000-0000000000a1",
+          "type": "document",
+          "url": "https://r2.example/chat/asset?sig",
+          "thumbnailUrl": null,
+          "width": null,
+          "height": null,
+          "durationSeconds": null,
+          "fileName": "Report.pdf",
+          "mimeType": "application/pdf",
+          "sizeBytes": 52000
+        },
+        "contact": null,
+        "location": null,
+        "memory": null
+      }
+order: 1000

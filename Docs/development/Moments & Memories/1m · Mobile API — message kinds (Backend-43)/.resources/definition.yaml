@@ -1,0 +1,3 @@
+$kind: collection
+description: "Backend-43 (D-21 defaults). New kinds on POST /chats/{id}/messages: document, audio (both upload first with purpose chat), contact, location and memory (no upload). Every message now carries media (with fileName, mimeType, sizeBytes), contact, location and memory; the ones that do not apply are null. Previews and push: \"📄 <fileName>\", \"🎵 <fileName>\", \"👤 <name>\", \"📍 Location\", \"✨ <memory title>\". A message that cannot be sent as given is 422. Set {{chatId}}, {{assetId}} (from upload complete), {{memoryId}} and {{messageId}}."
+order: 5995

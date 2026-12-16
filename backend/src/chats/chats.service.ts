@@ -6,16 +6,18 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 
 import { decodeCursor, encodeCursor } from '../common/cursor.js';
 import { ActorContext } from '../db/actor-context.js';
+import { CHAT_UPLOAD } from '../archive/archive.dto.js';
 import { DbService, type Tx } from '../db/db.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { ChatEvents } from './chat-events.js';
 import { PresenceService } from './presence.service.js';
-import { DELETED_TEXT, previewText, systemText, type NameOf, type SystemMeta } from './chat-text.js';
+import { DELETED_TEXT, previewText, systemText, type MessageMeta, type NameOf } from './chat-text.js';
 import {
   DELETE_FOR_EVERYONE_WINDOW,
   SEND_LIMIT,
@@ -63,7 +65,7 @@ type ChatRow = {
   last_deleted: boolean | null;
   last_sender_id: string | null;
   last_sender_name: string | null;
-  last_meta: SystemMeta | null;
+  last_meta: MessageMeta | null;
   last_at: Date | string | null;
   unread_count: number;
 };
@@ -75,7 +77,7 @@ type MessageRow = {
   kind: string;
   body: string | null;
   sender_id: string | null;
-  meta: SystemMeta | null;
+  meta: MessageMeta | null;
   created_at: Date | string;
   deleted_for_everyone: boolean;
   reply_to_id: string | null;
@@ -83,7 +85,7 @@ type MessageRow = {
   r_body: string | null;
   r_sender_id: string | null;
   r_deleted: boolean | null;
-  r_meta: SystemMeta | null;
+  r_meta: MessageMeta | null;
   media_id: string | null;
   media_kind: string | null;
   storage_key: string | null;
@@ -92,11 +94,31 @@ type MessageRow = {
   width: number | null;
   height: number | null;
   duration_ms: number | null;
+  mime: string | null;
+  bytes: string | null;
+  file_name: string | null;
   status: 'sent' | 'delivered' | 'read' | null;
 };
 
+/** Backend-43: a MandM user shared as a contact, as the reader sees them. */
+type ContactCardRow = {
+  message_id: string; user_id: string; name: string | null; username: string | null;
+  avatar_key: string | null; deleted: boolean; relation: string;
+};
+
+/** Backend-43: a shared memory's card, or unavailable. */
+type MemoryCardRow = {
+  message_id: string; memory_id: string; available: boolean; title: string | null;
+  occurred_at: Date | string | null; media_count: number | null;
+  cover_kind: string | null; cover_key: string | null; cover_thumb_key: string | null;
+};
+
 /** What each message kind may carry as its attachment (Backend-38). */
-const MEDIA_FOR: Record<string, string> = { photo: 'image', video: 'video', voice: 'audio' };
+const MEDIA_FOR: Record<string, string> = {
+  photo: 'image', video: 'video', voice: 'audio',
+  // Backend-43
+  document: 'document', audio: 'audio',
+};
 
 /** A mute "always" is stored as a date nobody will reach. */
 const ALWAYS = '9999-12-31T00:00:00.000Z';
@@ -386,14 +408,15 @@ export class ChatsService {
           const target = await tx.execute(sql`
             SELECT 1 FROM messages WHERE id = ${dto.replyToId} AND conversation_id = ${chatId}
           `);
-          if (!target.rows[0]) throw this.invalid('replyToId', 'is not a message in this chat');
+          if (!target.rows[0]) throw this.unprocessable('replyToId', 'is not a message in this chat');
         }
-        if (dto.mediaId) await this.assertChatMedia(tx, chatId, dto.mediaId, dto.kind);
+        const meta = await this.attachmentMeta(tx, chatId, dto);
 
         const inserted = await tx.execute<{ id: string }>(sql`
-          INSERT INTO messages (id, conversation_id, sender_id, client_id, kind, body, media_id, reply_to_id)
+          INSERT INTO messages (id, conversation_id, sender_id, client_id, kind, body, media_id, reply_to_id, meta)
           VALUES (uuid_generate_v7(), ${chatId}, app_current_user(), ${dto.clientId}, ${dto.kind},
-                  ${dto.body?.trim() ? dto.body : null}, ${dto.mediaId ?? null}, ${dto.replyToId ?? null})
+                  ${dto.body?.trim() ? dto.body : null}, ${dto.mediaId ?? null}, ${dto.replyToId ?? null},
+                  ${meta ? JSON.stringify(meta) : null}::jsonb)
           ON CONFLICT (sender_id, client_id) DO NOTHING
           RETURNING id
         `);
@@ -432,8 +455,14 @@ export class ChatsService {
         chatId,
         userIds: members,
         senderId: ActorContext.userId() ?? '',
-        // Neutral for every reader: the status is the sender's alone.
-        message: { ...message, mine: undefined, status: undefined },
+        // Neutral for every reader: the status is the sender's alone, and so
+        // is a contact card's relation (GET messages has each reader's own).
+        message: {
+          ...message,
+          mine: undefined,
+          status: undefined,
+          contact: message.contact && 'relation' in message.contact ? { ...message.contact, relation: null } : message.contact,
+        },
       });
     }
     return message;
@@ -611,6 +640,7 @@ export class ChatsService {
     const people = await this.people(tx, [...ids]);
     const nameOf: NameOf = (id, subject) =>
       id && id === me ? (subject ? 'You' : 'you') : (id && people.get(id)?.name) || 'Someone';
+    const [contacts, memories] = await Promise.all([this.contactCards(tx, rows), this.memoryCards(tx, rows)]);
 
     return Promise.all(
       rows.map(async (r) => {
@@ -642,26 +672,87 @@ export class ChatsService {
               }
             : null,
           media: await this.presentMedia(r),
+          contact: r.kind === 'contact' && !r.deleted_for_everyone ? await this.presentContact(r, contacts) : null,
+          location: r.kind === 'location' && !r.deleted_for_everyone ? (r.meta?.location ?? null) : null,
+          memory: r.kind === 'memory' && !r.deleted_for_everyone ? await this.presentMemory(r, memories) : null,
         };
       }),
     );
   }
 
+  /** Backend-43: the MandM users shared as contacts in these messages, as the caller sees them. */
+  private async contactCards(tx: Tx, rows: MessageRow[]): Promise<Map<string, ContactCardRow>> {
+    const ids = rows.filter((r) => r.kind === 'contact' && r.meta?.contact?.userId && !r.deleted_for_everyone).map((r) => r.id);
+    if (ids.length === 0) return new Map();
+    const result = await tx.execute<ContactCardRow>(sql`SELECT * FROM app_chat_contact_cards(${uuidArray(ids)}::uuid[])`);
+    return new Map(result.rows.map((c) => [c.message_id, c]));
+  }
+
+  private async memoryCards(tx: Tx, rows: MessageRow[]): Promise<Map<string, MemoryCardRow>> {
+    const ids = rows.filter((r) => r.kind === 'memory' && !r.deleted_for_everyone).map((r) => r.id);
+    if (ids.length === 0) return new Map();
+    const result = await tx.execute<MemoryCardRow>(sql`SELECT * FROM app_chat_memory_cards(${uuidArray(ids)}::uuid[])`);
+    return new Map(result.rows.map((c) => [c.message_id, c]));
+  }
+
+  /**
+   * A contact card: a MandM user (`userId`, filled in live, with the reader's
+   * relation) or a phone-book contact exactly as it was sent.
+   */
+  private async presentContact(r: MessageRow, cards: Map<string, ContactCardRow>) {
+    const sent = r.meta?.contact;
+    if (!sent) return null;
+    if (!sent.userId) {
+      return { userId: null, name: sent.name ?? null, phones: sent.phones ?? [], emails: sent.emails ?? [] };
+    }
+    const c = cards.get(r.id);
+    return {
+      userId: sent.userId,
+      name: c ? (c.deleted ? 'Deleted user' : c.name) : (sent.name ?? null),
+      username: c?.username ?? null,
+      avatarUrl: c?.avatar_key ? await this.sign(c.avatar_key) : null,
+      /** family | connected | requested | incoming | none | self (null in message.new). */
+      relation: c ? (c.deleted ? 'none' : c.relation) : 'none',
+    };
+  }
+
+  /** A shared memory's card, or `{ memoryId, unavailable: true }` once it is gone. */
+  private async presentMemory(r: MessageRow, cards: Map<string, MemoryCardRow>) {
+    const memoryId = r.meta?.memory?.memoryId ?? null;
+    const c = cards.get(r.id);
+    if (!c || !c.available) return { memoryId, unavailable: true as const };
+    return {
+      memoryId,
+      unavailable: false as const,
+      title: c.title,
+      occurredAt: iso(c.occurred_at),
+      coverThumbnailUrl: c.cover_thumb_key
+        ? await this.sign(c.cover_thumb_key)
+        : c.cover_kind === 'image' && c.cover_key ? await this.sign(c.cover_key) : null,
+      mediaCount: Number(c.media_count ?? 0),
+    };
+  }
+
   private async presentMedia(r: MessageRow) {
     if (!r.media_id || !r.storage_key || r.deleted_for_everyone) return null;
     const picture = r.thumb_key ?? (r.media_kind === 'video' ? r.poster_key : r.media_kind === 'image' ? r.storage_key : null);
+    // Backend-43: a document or audio file is offered under the name it was sent with.
+    const isFile = r.kind === 'document' || r.kind === 'audio';
     const [url, thumbnailUrl] = await Promise.all([
-      this.sign(r.storage_key),
+      this.sign(r.storage_key, isFile ? (r.file_name ?? undefined) : undefined),
       picture ? this.sign(picture) : null,
     ]);
     return {
       id: r.media_id,
-      type: r.media_kind === 'image' ? 'photo' : r.media_kind === 'video' ? 'video' : 'voice',
+      type: isFile ? r.kind : r.media_kind === 'image' ? 'photo' : r.media_kind === 'video' ? 'video' : 'voice',
       url,
       thumbnailUrl,
       width: r.width,
       height: r.height,
       durationSeconds: r.duration_ms !== null ? Math.round(Number(r.duration_ms) / 100) / 10 : null,
+      fileName: r.file_name,
+      mimeType: r.mime,
+      sizeBytes: r.bytes !== null ? Number(r.bytes) : null,
     };
   }
 
@@ -767,8 +858,8 @@ export class ChatsService {
    * and not attached to another message already.
    */
   private async assertChatMedia(tx: Tx, chatId: string, mediaId: string, kind: string) {
-    const r = await tx.execute(sql`
-      SELECT 1 FROM media_assets a
+    const r = await tx.execute<{ bytes: string; duration_ms: number | null; file_name: string | null }>(sql`
+      SELECT a.bytes, a.duration_ms, a.file_name FROM media_assets a
        WHERE a.id = ${mediaId}
          AND a.purpose = 'chat'
          AND a.conversation_id = ${chatId}
@@ -777,11 +868,115 @@ export class ChatsService {
          AND a.kind = ${MEDIA_FOR[kind] ?? ''}
          AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.media_id = a.id)
     `);
-    if (!r.rows[0]) throw this.invalid('mediaId', `is not a ${kind} you uploaded for this chat`);
+    const asset = r.rows[0];
+    if (!asset) throw this.unprocessable('mediaId', `is not a ${kind} you uploaded for this chat`);
+    return asset;
+  }
+
+  /**
+   * What a message keeps in `meta` besides its text (Backend-43), after
+   * checking what it points at: the file is the caller's upload for this chat
+   * (a voice note at most 20 MB and 15 minutes), the shared user is someone the
+   * caller knows, the memory is one the caller can read (else 404).
+   */
+  private async attachmentMeta(tx: Tx, chatId: string, dto: SendMessageDto): Promise<MessageMeta | null> {
+    if (dto.mediaId) {
+      const asset = await this.assertChatMedia(tx, chatId, dto.mediaId, dto.kind);
+      if (dto.kind === 'voice') {
+        if (BigInt(asset.bytes) > BigInt(CHAT_UPLOAD.voiceMaxBytes)) {
+          throw this.unprocessable('mediaId', 'a voice note may not exceed 20 MB');
+        }
+        if (Number(asset.duration_ms ?? 0) > CHAT_UPLOAD.voiceMaxMs) {
+          throw this.unprocessable('mediaId', 'a voice note may be at most 15 minutes');
+        }
+      }
+      if (dto.kind === 'document' || dto.kind === 'audio') {
+        return { file: { name: asset.file_name ?? (dto.kind === 'audio' ? 'Audio' : 'Document') } };
+      }
+      return null;
+    }
+
+    if (dto.contact) {
+      if ('userId' in dto.contact) {
+        const person = (await this.people(tx, [dto.contact.userId])).get(dto.contact.userId);
+        if (!person || person.deleted) {
+          throw this.unprocessable('contact.userId', 'is not someone you know on MandM');
+        }
+        return { contact: { userId: person.id, name: person.name ?? undefined } };
+      }
+      return { contact: { name: dto.contact.name, phones: dto.contact.phones, emails: dto.contact.emails } };
+    }
+
+    if (dto.location) {
+      const l = dto.location;
+      return { location: { lat: l.lat, lng: l.lng, name: l.name || null, address: l.address || null } };
+    }
+
+    if (dto.memoryId) {
+      // RLS: a memory in a vault the caller is in, else it does not exist.
+      const memory = await tx.execute<{ id: string; title: string | null }>(sql`
+        SELECT id, title FROM memories WHERE id = ${dto.memoryId} AND deleted_at IS NULL
+      `);
+      const m = memory.rows[0];
+      if (!m) throw new NotFoundException('No such memory');
+      return { memory: { memoryId: m.id, title: m.title } };
+    }
+    return null;
+  }
+
+  /**
+   * `GET /messages/{id}/memory` (Backend-43): the memory shared in a message,
+   * read-only, for anyone who can read the message (not the vault). 404 when
+   * the caller cannot read it, 410 once the memory is deleted or its sender
+   * has left the vault.
+   */
+  async sharedMemory(messageId: string) {
+    const row = await this.db.tx(async (tx) => {
+      const r = await tx.execute<{
+        available: boolean; memory_id: string | null; title: string | null; occurred_at: Date | string | null;
+        note: string | null; vault_name: string | null; cover_media_id: string | null;
+        media: { id: string; kind: string; storageKey: string; thumbKey: string | null;
+                 width: number | null; height: number | null; durationMs: number | null }[];
+      }>(sql`SELECT * FROM app_chat_shared_memory(${messageId}::uuid)`);
+      return r.rows[0];
+    });
+    if (!row) throw new NotFoundException();
+    if (!row.available) {
+      throw new HttpException(
+        { statusCode: HttpStatus.GONE, code: 'memory_unavailable', message: 'This memory is no longer available' },
+        HttpStatus.GONE,
+      );
+    }
+    const media = await Promise.all(
+      row.media.map(async (a) => ({
+        id: a.id,
+        kind: a.kind,
+        url: await this.sign(a.storageKey),
+        thumbnailUrl: a.thumbKey ? await this.sign(a.thumbKey) : a.kind === 'image' ? await this.sign(a.storageKey) : null,
+        width: a.width,
+        height: a.height,
+        durationSeconds: a.durationMs !== null ? Math.round(Number(a.durationMs) / 100) / 10 : null,
+      })),
+    );
+    const cover = media.find((m) => m.id === row.cover_media_id) ?? media.find((m) => m.kind === 'image' || m.kind === 'video');
+    return {
+      memoryId: row.memory_id,
+      title: row.title,
+      occurredAt: iso(row.occurred_at),
+      text: row.note,
+      coverUrl: cover ? (cover.kind === 'image' ? cover.url : cover.thumbnailUrl) : null,
+      media,
+      vaultName: row.vault_name,
+    };
   }
 
   private invalid(field: string, message: string) {
     return new BadRequestException({ message: 'Validation failed', errors: [{ field, message }] });
+  }
+
+  /** A message that cannot be sent as given (Backend-43): 422, as the send body's own checks. */
+  private unprocessable(field: string, message: string) {
+    return new UnprocessableEntityException({ message: 'Validation failed', errors: [{ field, message }] });
   }
 
   private publishUpdate(chatId: string, userIds: string[]) {
@@ -806,9 +1001,9 @@ export class ChatsService {
   }
 
   /** A broken avatar or attachment is a missing picture, not a failed screen. */
-  private async sign(key: string): Promise<string | null> {
+  private async sign(key: string, fileName?: string): Promise<string | null> {
     try {
-      return (await this.storage.presignDownload(key)).url;
+      return (await this.storage.presignDownload(key, undefined, fileName)).url;
     } catch (error) {
       this.log.warn(`chat URL not signed: ${(error as Error).message}`);
       return null;
@@ -830,7 +1025,7 @@ export function messageSql(where: SQL, ascending: boolean, limit: number): SQL {
            r.kind AS r_kind, r.body AS r_body, r.sender_id AS r_sender_id,
            r.deleted_for_everyone AS r_deleted, r.meta AS r_meta,
            a.id AS media_id, a.kind AS media_kind, a.storage_key, a.thumb_key, a.poster_key,
-           a.width, a.height, a.duration_ms,
+           a.width, a.height, a.duration_ms, a.mime, a.bytes, a.file_name,
            CASE WHEN m.sender_id = app_current_user() AND m.kind <> 'system' THEN (
              SELECT CASE
                       WHEN count(*) = 0 THEN 'sent'

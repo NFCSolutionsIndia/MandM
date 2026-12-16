@@ -161,7 +161,8 @@ export class ChatsController {
   @HttpCode(HttpStatus.CREATED)
   async send(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(sendMessageSchema)) body: SendMessageDto,
+    // Backend-43: a message that cannot be sent as given is 422.
+    @Body(new ZodValidationPipe(sendMessageSchema, 422)) body: SendMessageDto,
   ) {
     return this.chats.send(id, body);
   }
@@ -188,6 +189,16 @@ export class ChatsController {
 @Controller('messages')
 export class MessagesController {
   constructor(private readonly chats: ChatsService) {}
+
+  /**
+   * `GET /messages/{id}/memory` (Backend-43): the memory shared in a message,
+   * read-only. 404 if the caller cannot read the message, 410 once the memory
+   * is gone.
+   */
+  @Get(':id/memory')
+  async memory(@Param('id', ParseUUIDPipe) id: string) {
+    return this.chats.sharedMemory(id);
+  }
 
   /** `DELETE /messages/{id}?for=me|everyone` → 204. */
   @Delete(':id')

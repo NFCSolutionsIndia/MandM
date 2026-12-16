@@ -325,7 +325,7 @@ describe('Chats', () => {
     await as(ravi).get(`/media/${done.body.assetId}/url`).expect(404);
     await as(asha)
       .post(`/chats/${group}/messages`, { clientId: randomUUID(), kind: 'photo', mediaId: done.body.assetId })
-      .expect((r) => expect([400, 403]).toContain(r.status));
+      .expect((r) => expect([400, 403, 422]).toContain(r.status));
 
     const sent = await as(asha)
       .post(`/chats/${direct}/messages`, { clientId: randomUUID(), kind: 'photo', mediaId: done.body.assetId, body: 'Goa!' })

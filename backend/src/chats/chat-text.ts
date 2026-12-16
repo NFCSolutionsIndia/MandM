@@ -10,6 +10,18 @@ export type SystemMeta = {
   userIds?: string[];
 };
 
+/**
+ * `messages.meta`: a system message's action, or (Backend-43) what a
+ * document, audio, contact, location or memory message shows. Names and
+ * titles are kept as they were when sent, for previews and push.
+ */
+export type MessageMeta = SystemMeta & {
+  file?: { name: string };
+  contact?: { userId?: string; name?: string; phones?: string[]; emails?: string[] };
+  location?: { lat: number; lng: number; name?: string | null; address?: string | null };
+  memory?: { memoryId: string; title?: string | null };
+};
+
 /** "You" / "you" for the reader, else the person's name, else "Someone". */
 export type NameOf = (userId: string | undefined, asSubject: boolean) => string;
 
@@ -51,14 +63,30 @@ const MEDIA_LABEL: Record<string, string> = {
   voice: '🎤 Voice message',
 };
 
-/** One line for the chat list or a notification. Captions win over the label. */
+/**
+ * One line for the chat list or a notification. Captions win over the label
+ * for photos and videos; a document, audio file, contact, place or memory is
+ * named instead (Backend-43).
+ */
 export function previewText(
-  m: { kind: string; body: string | null; deleted: boolean; meta?: SystemMeta | null },
+  m: { kind: string; body: string | null; deleted: boolean; meta?: MessageMeta | null },
   nameOf: NameOf,
 ): string {
   if (m.deleted) return DELETED_TEXT;
   if (m.kind === 'system') return systemText(m.meta, nameOf);
   if (m.kind === 'text') return clip(m.body ?? '');
+  switch (m.kind) {
+    case 'document':
+      return `📄 ${clip(m.meta?.file?.name || 'Document')}`;
+    case 'audio':
+      return `🎵 ${clip(m.meta?.file?.name || 'Audio')}`;
+    case 'contact':
+      return `👤 ${clip(m.meta?.contact?.name || 'Contact')}`;
+    case 'location':
+      return '📍 Location';
+    case 'memory':
+      return `✨ ${clip(m.meta?.memory?.title || 'Memory')}`;
+  }
   const label = MEDIA_LABEL[m.kind] ?? 'Attachment';
   return m.body ? `${label.split(' ')[0]} ${clip(m.body)}` : label;
 }

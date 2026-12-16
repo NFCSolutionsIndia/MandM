@@ -64,8 +64,11 @@ export const OCCURRED_PRECISION = ['exact', 'day', 'month', 'year'] as const;
  * a memory with no media assets at all rather than one with a `text` asset.
  * The distinction matters because every value here implies a transcode
  * pipeline, a thumbnail strategy and a player — and text implies none of them.
+ *
+ * `document` (Backend-43): a file sent in a chat (PDF, Office, zip, a photo
+ * "as file"). Chat uploads only; never transcoded, never in a memory.
  */
-export const MEDIA_KIND = ['image', 'video', 'audio'] as const;
+export const MEDIA_KIND = ['image', 'video', 'audio', 'document'] as const;
 
 /**
  * What a media asset is FOR, which decides what it belongs to (BE-33):
@@ -451,8 +454,14 @@ export const CHAT_ROLE = ['admin', 'member'] as const;
 /**
  * What a chat message carries (Backend-36). `system` is written by the
  * server only: "Asha created the group", "Ravi left".
+ *
+ * Backend-43: `document` and `audio` carry a file; `contact`, `location`
+ * and `memory` carry their card in `messages.meta`.
  */
-export const MESSAGE_KIND = ['text', 'photo', 'video', 'voice', 'system'] as const;
+export const MESSAGE_KIND = [
+  'text', 'photo', 'video', 'voice', 'system',
+  'document', 'audio', 'contact', 'location', 'memory',
+] as const;
 
 /** Why a user reports another (Backend-42). */
 export const REPORT_REASON = ['spam', 'harassment', 'inappropriate', 'other'] as const;

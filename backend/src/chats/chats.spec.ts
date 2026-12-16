@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { isExecutableUpload } from '../archive/archive.dto.js';
 import type { DbService } from '../db/db.service.js';
+import { contentDisposition } from '../storage/storage.service.js';
 import { chatPushMessage, chatRequestPushMessage } from '../worker/chat-push.handler.js';
 import { CHAT_EVENTS_CHANNEL, ChatEvents, type ChatEvent } from './chat-events.js';
 import { likePattern, linkDomain, openableLink, snippet } from './chat-info.service.js';
@@ -304,5 +306,71 @@ describe('Backend-41 helpers', () => {
     const id = ME;
     expect(listMessagesSchema.safeParse({ around: id }).success).toBe(true);
     expect(listMessagesSchema.safeParse({ around: id, after: id }).success).toBe(false);
+  });
+});
+
+describe('Backend-43: new message kinds', () => {
+  const U = '00000000-0000-7000-8000-0000000000aa';
+  const base = { kind: 'text', body: null, deleted: false };
+
+  it('previews and pushes each kind by its name', () => {
+    expect(previewText({ ...base, kind: 'document', meta: { file: { name: 'Report.pdf' } } }, nameOf)).toBe('📄 Report.pdf');
+    expect(previewText({ ...base, kind: 'document', body: 'Q3', meta: { file: { name: 'Report.pdf' } } }, nameOf)).toBe('📄 Report.pdf');
+    expect(previewText({ ...base, kind: 'audio', meta: { file: { name: 'song.mp3' } } }, nameOf)).toBe('🎵 song.mp3');
+    expect(previewText({ ...base, kind: 'contact', meta: { contact: { name: 'Carl' } } }, nameOf)).toBe('👤 Carl');
+    expect(previewText({ ...base, kind: 'location', meta: { location: { lat: 1, lng: 2, name: 'Home' } } }, nameOf)).toBe('📍 Location');
+    expect(previewText({ ...base, kind: 'memory', meta: { memory: { memoryId: U, title: 'Diwali' } } }, nameOf)).toBe('✨ Diwali');
+    expect(previewText({ ...base, kind: 'memory', meta: { memory: { memoryId: U, title: null } } }, nameOf)).toBe('✨ Memory');
+    expect(previewText({ ...base, kind: 'document', meta: null }, nameOf)).toBe('📄 Document');
+    expect(previewText({ ...base, kind: 'contact', deleted: true, meta: null }, nameOf)).toBe(DELETED_TEXT);
+
+    const row = {
+      id: ME, conversation_id: CHAT, kind: 'document', body: null, meta: { file: { name: 'Report.pdf' } },
+      sender_id: ASHA, sender_name: 'Asha', deleted_for_everyone: false, created_at: new Date(),
+      chat_kind: 'direct' as const, chat_title: null,
+    };
+    expect(chatPushMessage(row).body).toBe('📄 Report.pdf');
+  });
+
+  it('refuses programs by extension or type', () => {
+    for (const name of ['setup.exe', 'app.apk', 'run.sh', 'TOOL.BAT', 'index.js', 'x.msi', 'a.jar', 'b.ps1']) {
+      expect(isExecutableUpload(name, 'application/pdf')).toBe(true);
+    }
+    expect(isExecutableUpload('notes.pdf', 'application/x-msdownload')).toBe(true);
+    expect(isExecutableUpload('notes.pdf', 'text/javascript; charset=utf-8')).toBe(true);
+    for (const name of ['Report.pdf', 'plan.docx', 'photos.zip', 'README', 'archive.tar.gz', 'exe']) {
+      expect(isExecutableUpload(name, 'application/pdf')).toBe(false);
+    }
+  });
+
+  it('names a download with an ASCII fallback and the exact UTF-8 name', () => {
+    expect(contentDisposition('Report.pdf')).toBe(`attachment; filename="Report.pdf"; filename*=UTF-8''Report.pdf`);
+    expect(contentDisposition('रिपोर्ट "Q3".pdf')).toBe(
+      `attachment; filename="_______ _Q3_.pdf"; filename*=UTF-8''%E0%A4%B0%E0%A4%BF%E0%A4%AA%E0%A5%8B%E0%A4%B0%E0%A5%8D%E0%A4%9F%20%22Q3%22.pdf`,
+    );
+    expect(contentDisposition("it's (1).txt")).toContain("filename*=UTF-8''it%27s%20%281%29.txt");
+  });
+
+  it('send: each kind takes its own field and nothing else', () => {
+    const c = { clientId: U };
+    const ok = (b: object) => expect(sendMessageSchema.safeParse({ ...c, ...b }).success).toBe(true);
+    const bad = (b: object) => expect(sendMessageSchema.safeParse({ ...c, ...b }).success).toBe(false);
+    ok({ kind: 'document', mediaId: U, body: 'caption' });
+    ok({ kind: 'audio', mediaId: U });
+    ok({ kind: 'contact', contact: { userId: U } });
+    ok({ kind: 'contact', contact: { name: 'Raju', phones: ['+919876543210'] } });
+    ok({ kind: 'contact', contact: { name: 'Raju', emails: ['r@example.com'] } });
+    ok({ kind: 'location', location: { lat: -90, lng: 180 } });
+    ok({ kind: 'memory', memoryId: U, body: 'look' });
+    bad({ kind: 'document' });
+    bad({ kind: 'contact', contact: { name: 'Raju' } });
+    bad({ kind: 'contact', contact: { name: 'Raju', phones: Array(6).fill('+919876543210') } });
+    bad({ kind: 'contact', contact: { name: 'Raju', phones: ['+0123'] } });
+    bad({ kind: 'contact', contact: { userId: U }, body: 'x' });
+    bad({ kind: 'location', location: { lat: 90.1, lng: 0 } });
+    bad({ kind: 'location', location: { lat: 0, lng: 0, extra: 1 } });
+    bad({ kind: 'memory', memoryId: U, mediaId: U });
+    bad({ kind: 'text', body: 'hi', location: { lat: 0, lng: 0 } });
+    bad({ kind: 'photo', mediaId: U, memoryId: U });
   });
 });

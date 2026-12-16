@@ -1,0 +1,23 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (audio)"
+description: "An audio file (not a voice note): mediaId of an audio upload, optional caption. durationSeconds comes from durationMs given on upload complete. A voice note (kind voice) is still at most 15 minutes and 20 MB, checked when sent."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "audio",
+      "mediaId": "{{assetId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (audio).resources/examples
+order: 3000

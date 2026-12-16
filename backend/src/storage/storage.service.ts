@@ -196,13 +196,19 @@ export class StorageService {
   async presignDownload(
     key: string,
     ttlSeconds?: number,
+    fileName?: string,
   ): Promise<{ url: string; expiresInSeconds: number }> {
     const { client, bucket } = this.require();
     const expiresIn = ttlSeconds ?? this.downloadTtl;
 
     const url = await getSignedUrl(
       client,
-      new GetObjectCommand({ Bucket: bucket, Key: key }),
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        // A chat document (Backend-43) saves under the name it was sent with.
+        ...(fileName ? { ResponseContentDisposition: contentDisposition(fileName) } : {}),
+      }),
       { expiresIn },
     );
 
@@ -242,4 +248,15 @@ export class StorageService {
     const { client, bucket } = this.require();
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
+}
+
+/**
+ * `attachment; filename="Report.pdf"; filename*=UTF-8''Report.pdf`: an ASCII
+ * fallback (quotes, backslashes and control characters removed) and the exact
+ * name in RFC 5987 form, so "रिपोर्ट.pdf" survives.
+ */
+export function contentDisposition(fileName: string): string {
+  const ascii = fileName.replace(/[^\x20-\x7e]|["\\]/g, '_').trim() || 'file';
+  const encoded = encodeURIComponent(fileName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }

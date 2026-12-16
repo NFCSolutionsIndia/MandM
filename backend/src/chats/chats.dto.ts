@@ -69,7 +69,59 @@ export const listMessagesSchema = z
     path: ['before'],
   });
 
-export const SEND_KINDS = ['text', 'photo', 'video', 'voice'] as const;
+export const SEND_KINDS = [
+  'text', 'photo', 'video', 'voice',
+  // Backend-43
+  'document', 'audio', 'contact', 'location', 'memory',
+] as const;
+
+/** The kinds that carry an uploaded file (`mediaId`). */
+export const FILE_KINDS: readonly string[] = ['photo', 'video', 'voice', 'document', 'audio'];
+
+/** E.164: "+919876543210". */
+const E164 = /^\+[1-9]\d{6,14}$/;
+
+/**
+ * A contact card (Backend-43): a MandM user, filled in by the server, or a
+ * phone-book contact stored as given.
+ */
+export const contactCardSchema = z.union([
+  z.object({ userId: uuid }).strict(),
+  z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      phones: z.array(z.string().trim().regex(E164, 'must be in E.164 form, like +919876543210')).max(5).default([]),
+      emails: z.array(z.string().trim().toLowerCase().pipe(z.email())).max(5).default([]),
+    })
+    .strict()
+    .refine((c) => c.phones.length + c.emails.length > 0, {
+      message: 'give at least one phone or email',
+      path: ['phones'],
+    }),
+]);
+
+/** A place (Backend-43). The app draws the map; the server keeps the point. */
+export const locationSchema = z
+  .object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+    name: z.string().trim().max(100).optional(),
+    address: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
+/** Which extra fields each kind takes; anything else is refused. */
+const TAKES: Record<(typeof SEND_KINDS)[number], { body: 'required' | 'optional' | 'none'; field?: string }> = {
+  text: { body: 'required' },
+  photo: { body: 'optional', field: 'mediaId' },
+  video: { body: 'optional', field: 'mediaId' },
+  voice: { body: 'none', field: 'mediaId' },
+  document: { body: 'optional', field: 'mediaId' },
+  audio: { body: 'optional', field: 'mediaId' },
+  contact: { body: 'none', field: 'contact' },
+  location: { body: 'none', field: 'location' },
+  memory: { body: 'optional', field: 'memoryId' },
+};
 
 export const sendMessageSchema = z
   .object({
@@ -78,21 +130,26 @@ export const sendMessageSchema = z
     body: z.string().max(4000).optional(),
     mediaId: uuid.optional(),
     replyToId: uuid.optional(),
+    contact: contactCardSchema.optional(),
+    location: locationSchema.optional(),
+    memoryId: uuid.optional(),
   })
   .superRefine((b, ctx) => {
-    if (b.kind === 'text') {
-      if (!b.body || b.body.trim() === '') {
-        ctx.addIssue({ code: 'custom', path: ['body'], message: 'a text message needs a body' });
+    const rule = TAKES[b.kind];
+    const hasBody = Boolean(b.body && b.body.trim() !== '');
+    if (rule.body === 'required' && !hasBody) {
+      ctx.addIssue({ code: 'custom', path: ['body'], message: `a ${b.kind} message needs a body` });
+    }
+    if (rule.body === 'none' && b.body) {
+      ctx.addIssue({ code: 'custom', path: ['body'], message: `a ${b.kind} message has no caption` });
+    }
+    for (const field of ['mediaId', 'contact', 'location', 'memoryId'] as const) {
+      const wanted = rule.field === field;
+      if (wanted && b[field] === undefined) {
+        ctx.addIssue({ code: 'custom', path: [field], message: `a ${b.kind} message needs ${field}` });
       }
-      if (b.mediaId) {
-        ctx.addIssue({ code: 'custom', path: ['mediaId'], message: 'a text message has no media' });
-      }
-    } else {
-      if (!b.mediaId) {
-        ctx.addIssue({ code: 'custom', path: ['mediaId'], message: `a ${b.kind} message needs mediaId` });
-      }
-      if (b.kind === 'voice' && b.body) {
-        ctx.addIssue({ code: 'custom', path: ['body'], message: 'a voice message has no caption' });
+      if (!wanted && b[field] !== undefined) {
+        ctx.addIssue({ code: 'custom', path: [field], message: `a ${b.kind} message has no ${field}` });
       }
     }
   });

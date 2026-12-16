@@ -1,0 +1,27 @@
+$kind: http-request
+name: "POST /uploads (document)"
+description: "kind document, purpose chat. Up to 100 MB: pdf, doc/docx, xls/xlsx, ppt/pptx, txt, csv, rtf, odt/ods/odp, zip, or a photo sent \"as file\". Programs and scripts (exe, apk, bat, sh, js, msi, jar …) are 422, whatever contentType says. The file name is kept for the bubble and the download. Then PUT the file to url and call complete with { kind: \"document\", contentType }. Audio files: kind audio, mp3/m4a/aac/wav/ogg/opus/flac up to 100 MB, send durationMs on complete."
+url: "{{baseUrl}}/api/v1/uploads"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "purpose": "chat",
+      "chatId": "{{chatId}}",
+      "kind": "document",
+      "filename": "Report.pdf",
+      "contentType": "application/pdf",
+      "bytes": 52000,
+      "clientId": "{{$guid}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -uploads (document).resources/examples
+order: 1000

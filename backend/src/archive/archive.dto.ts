@@ -55,14 +55,18 @@ export function avatarMimeAllowed(contentType: string): boolean {
   return (AVATAR_UPLOAD.mimes as readonly string[]).includes(base);
 }
 
+const CHAT_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'] as const;
+
 /**
- * A photo, video or voice note sent in a chat (Backend-38). Limits per kind;
- * a voice note may also not be longer than 15 minutes (checked on complete,
- * from the duration the app reports).
+ * A photo, video, audio file or document sent in a chat (Backend-38,
+ * Backend-43). Limits per kind. `audio` is a voice note or an audio file; a
+ * voice note is also held to 20 MB and 15 minutes when it is SENT as one
+ * (`voiceMaxBytes`, `voiceMaxMs`), since the upload cannot tell the two apart.
+ * A document may be any listed office/text/zip type or a photo "as file" (D-21).
  */
 export const CHAT_UPLOAD = {
   image: {
-    mimes: ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'],
+    mimes: CHAT_IMAGE_MIMES,
     maxBytes: 16 * 1024 * 1024,
     label: 'a photo may not exceed 16 MB',
   },
@@ -72,15 +76,65 @@ export const CHAT_UPLOAD = {
     label: 'a video may not exceed 100 MB',
   },
   audio: {
-    mimes: ['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/mpeg', 'audio/ogg', 'audio/opus', 'audio/webm', 'audio/amr'],
-    maxBytes: 20 * 1024 * 1024,
-    label: 'a voice note may not exceed 20 MB',
+    mimes: [
+      'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/mpeg', 'audio/mp3',
+      'audio/ogg', 'audio/opus', 'audio/webm', 'audio/amr',
+      'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/flac', 'audio/x-flac',
+    ],
+    maxBytes: 100 * 1024 * 1024,
+    label: 'an audio file may not exceed 100 MB',
   },
+  document: {
+    mimes: [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'text/plain', 'text/csv', 'application/csv',
+      'application/rtf', 'text/rtf',
+      'application/vnd.oasis.opendocument.text',
+      'application/vnd.oasis.opendocument.spreadsheet',
+      'application/vnd.oasis.opendocument.presentation',
+      'application/zip', 'application/x-zip-compressed',
+      ...CHAT_IMAGE_MIMES,
+    ],
+    maxBytes: 100 * 1024 * 1024,
+    label: 'a document may not exceed 100 MB',
+  },
+  voiceMaxBytes: 20 * 1024 * 1024,
   voiceMaxMs: 15 * 60 * 1000,
 } as const;
 
+/** Programs and scripts are never sent in a chat (Backend-43), whatever type the app claims. */
+const EXECUTABLE_EXTENSIONS = new Set([
+  'apk', 'aab', 'xapk', 'exe', 'msi', 'msix', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl',
+  'sh', 'bash', 'zsh', 'csh', 'ksh', 'ps1', 'psm1', 'vbs', 'vbe', 'wsf', 'wsh', 'hta',
+  'js', 'mjs', 'cjs', 'jse', 'jar', 'dll', 'so', 'dylib', 'bin', 'run', 'elf',
+  'app', 'dmg', 'pkg', 'deb', 'rpm', 'appimage', 'ipa', 'lnk', 'reg', 'py', 'pl', 'rb',
+]);
+
+const EXECUTABLE_MIMES = new Set([
+  'application/vnd.android.package-archive', 'application/x-msdownload', 'application/x-msdos-program',
+  'application/x-ms-installer', 'application/x-msi', 'application/x-executable', 'application/x-elf',
+  'application/x-sh', 'application/x-shellscript', 'text/x-shellscript', 'application/x-bat',
+  'application/javascript', 'text/javascript', 'application/x-javascript', 'application/java-archive',
+  'application/x-apple-diskimage', 'application/x-debian-package', 'application/x-rpm',
+  'application/x-mach-binary', 'application/vnd.microsoft.portable-executable',
+]);
+
+/** True for "setup.exe", "app.apk", "run.sh" … or an executable content type. */
+export function isExecutableUpload(filename: unknown, contentType: unknown): boolean {
+  const name = typeof filename === 'string' ? filename.trim().toLowerCase() : '';
+  const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '';
+  const mime = typeof contentType === 'string' ? contentType.split(';')[0].trim().toLowerCase() : '';
+  return EXECUTABLE_EXTENSIONS.has(ext) || EXECUTABLE_MIMES.has(mime);
+}
+
 export function chatMimeAllowed(kind: string, contentType: string): boolean {
-  const rule = CHAT_UPLOAD[kind as 'image' | 'video' | 'audio'];
+  const rule = CHAT_UPLOAD[kind as 'image' | 'video' | 'audio' | 'document'];
   if (!rule || !('mimes' in rule)) return false;
   const base = contentType.split(';')[0].trim().toLowerCase();
   return (rule.mimes as readonly string[]).includes(base);
@@ -128,6 +182,9 @@ const startUploadFields = z.object({
 export const startUploadSchema = startUploadFields.superRefine((v, ctx) => {
   if (v.purpose !== 'chat' && v.chatId) {
     ctx.addIssue({ code: 'custom', path: ['chatId'], message: 'is for chat uploads only' });
+  }
+  if (v.purpose !== 'chat' && v.kind === 'document') {
+    ctx.addIssue({ code: 'custom', path: ['kind'], message: 'a document can only be sent in a chat' });
   }
 
   if (v.purpose === 'chat') {

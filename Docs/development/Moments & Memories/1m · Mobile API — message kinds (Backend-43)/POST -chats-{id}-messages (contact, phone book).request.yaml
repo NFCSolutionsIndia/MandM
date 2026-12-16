@@ -1,0 +1,31 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (contact, phone book)"
+description: "contact { name (1..100), phones (up to 5, E.164), emails (up to 5) }, at least one phone or email. Stored as given (name trimmed, emails lower-cased)."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "contact",
+      "contact": {
+        "name": "Plumber Raju",
+        "phones": [
+          "+919876543210"
+        ],
+        "emails": [
+          "raju@example.com"
+        ]
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (contact, phone book).resources/examples
+order: 5000

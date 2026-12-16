@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /messages/{id}/memory"
+description: "The memory shared in a message, read-only, for anyone who can read the message (chat membership, not the vault). 404: not a memory message you can read. 410 (code memory_unavailable): deleted, the sender left the vault, or the message was deleted for everyone."
+url: "{{baseUrl}}/api/v1/messages/{{messageId}}/memory"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -messages-{id}-memory.resources/examples
+order: 8000

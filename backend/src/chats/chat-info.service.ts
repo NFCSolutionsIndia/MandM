@@ -18,6 +18,9 @@ const MEDIA_MESSAGES = sql`m.media_id IS NOT NULL AND m.kind IN ('photo', 'video
 
 const LINK_MESSAGES = sql`m.links IS NOT NULL AND NOT m.deleted_for_everyone`;
 
+/** Documents in the Docs tab (Backend-43). */
+const DOC_MESSAGES = sql`m.media_id IS NOT NULL AND m.kind = 'document' AND NOT m.deleted_for_everyone`;
+
 /** How many latest photos/videos the contact info screen shows in its strip. */
 const LATEST_MEDIA = 8;
 
@@ -110,9 +113,10 @@ export class ChatInfoService {
       const person = contact.rows[0];
       if (!person) throw new NotFoundException();
 
-      const totals = await tx.execute<{ media: number; links: number; bytes: string | number }>(sql`
+      const totals = await tx.execute<{ media: number; links: number; docs: number; bytes: string | number }>(sql`
         SELECT count(*) FILTER (WHERE m.kind IN ('photo', 'video') AND a.id IS NOT NULL)::integer AS media,
                count(*) FILTER (WHERE m.links IS NOT NULL)::integer AS links,
+               count(*) FILTER (WHERE m.kind = 'document' AND a.id IS NOT NULL)::integer AS docs,
                COALESCE(sum(a.bytes), 0)::bigint AS bytes
           FROM messages m
           LEFT JOIN media_assets a ON a.id = m.media_id AND a.deleted_at IS NULL
@@ -158,8 +162,7 @@ export class ChatInfoService {
       counts: {
         media: Number(data.totals.media),
         links: Number(data.totals.links),
-        // Documents arrive with Backend-43.
-        docs: 0,
+        docs: Number(data.totals.docs),
       },
       latestMedia: await Promise.all(
         data.latest.map(async (r) => ({
@@ -189,8 +192,36 @@ export class ChatInfoService {
       await this.assertInChat(tx, chatId);
 
       if (dto.type === 'docs') {
-        // Document messages arrive with Backend-43; until then there are none.
-        return { items: [], nextCursor: null };
+        const result = await tx.execute<{
+          id: string; body: string | null; sender_id: string | null; created_at: Date | string;
+          storage_key: string; file_name: string | null; mime: string; bytes: string;
+        }>(sql`
+          SELECT m.id, m.body, m.sender_id, m.created_at, a.storage_key, a.file_name, a.mime, a.bytes
+            FROM messages m
+            JOIN media_assets a ON a.id = m.media_id AND a.deleted_at IS NULL
+           WHERE m.conversation_id = ${chatId}
+             AND ${DOC_MESSAGES}
+             ${dto.cursor ? sql`AND m.id < ${dto.cursor}::uuid` : sql``}
+             AND ${NOT_HIDDEN}
+           ORDER BY m.id DESC
+           LIMIT ${dto.limit + 1}
+        `);
+        const page = result.rows.slice(0, dto.limit);
+        return {
+          items: await Promise.all(
+            page.map(async (r) => ({
+              messageId: r.id,
+              url: await this.sign(r.storage_key, r.file_name),
+              fileName: r.file_name,
+              mimeType: r.mime,
+              sizeBytes: Number(r.bytes),
+              caption: r.body,
+              createdAt: iso(r.created_at),
+              senderId: r.sender_id,
+            })),
+          ),
+          nextCursor: result.rows.length > dto.limit ? (page.at(-1)?.id ?? null) : null,
+        };
       }
 
       if (dto.type === 'media') {
@@ -301,10 +332,10 @@ export class ChatInfoService {
   }
 
   /** A missing picture, not a failed screen. */
-  private async sign(key: string | null): Promise<string | null> {
+  private async sign(key: string | null, fileName?: string | null): Promise<string | null> {
     if (!key) return null;
     try {
-      return (await this.storage.presignDownload(key)).url;
+      return (await this.storage.presignDownload(key, undefined, fileName ?? undefined)).url;
     } catch (error) {
       this.log.warn(`chat URL not signed: ${(error as Error).message}`);
       return null;

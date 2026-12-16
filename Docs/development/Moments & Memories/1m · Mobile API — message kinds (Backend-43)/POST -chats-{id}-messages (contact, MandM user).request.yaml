@@ -1,0 +1,25 @@
+$kind: http-request
+name: "POST /chats/{id}/messages (contact, MandM user)"
+description: "contact { userId }: someone you know on MandM (a vault, a chat or a connection), else 422. The server fills name, username and avatarUrl, live. relation is the READER's: family | connected | requested | incoming | none | self, so the app shows Message or Request (null in the message.new event; GET messages has each reader's own). No caption."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "contact",
+      "contact": {
+        "userId": "{{userId}}"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages (contact, MandM user).resources/examples
+order: 4000
