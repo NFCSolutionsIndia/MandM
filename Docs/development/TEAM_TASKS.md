@@ -143,6 +143,7 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 12   | `app_received_media()`: photos and videos in capsules delivered to the caller                                            | Akshara         | Backend-35    | `0035_media_hub_capsules`, not yet merged (after 0034). Function only (SECURITY DEFINER keyed on the session user, like 0031/0033): linked recipient, delivered/opened capsules, memory media not deleted, one row per file. No table, column or policy change. Needs the database reviewer |
 | 13   | Chats: `conversations`, `conversation_members`, `messages`, `message_hidden` with RLS by membership window; `media_assets.purpose` gains `chat` | Akshara         | Backend-36, 37, 38 | `0036_chats` (tables, policies, `app_chat_*` functions; receipts are per-member read/delivered pointers, not a receipts table) and `0037_chat_media` (`media_assets.conversation_id`, `purpose = chat`, `media_read` for chat files, `chat_push` jobs, worker read policies, `app_chat_touch_seen()`), not yet merged (after 0035). Needs the database reviewer (new tables and policies) |
 | 14   | Chat requests: `chat_requests`, `chat_connections` (no API read access: functions only), `app_chat_request*`, `app_user_search()` with a byte-wise username index; groups invite people who are not allowed; `app_chat_can_reach` follows D-19 | Akshara         | Backend-39    | `0038_chat_requests`, not yet merged (after 0037). New tables and functions; drops and re-creates `app_chat_create_group` / `app_chat_add_members` with new return types. Needs the database reviewer |
+| 15   | Chat info: `users.about` / `about_updated_at`, `messages.links` (filled by a trigger, backfilled), trigram index on `messages.body`, `app_chat_contact()`, `app_chat_common_groups()`, `app_chat_search()` | Akshara         | Backend-41    | `0040_chat_info`, not yet merged (after 0039). Links come from ONE SQL function, `app_chat_links(body)`, used by the `BEFORE INSERT OR UPDATE OF body` trigger and the backfill, so delete for everyone (body set to NULL) clears them too. `ix_messages_body_trgm` is built inside the migration (no CONCURRENTLY): time it on a copy of staging. `app_chat_search()` reads the caller's window once and plans each search for its words (EXECUTE): 50,000 messages, rare word 12 ms, a word in every message 13 ms; the same query under the row policy took ~1 s. Needs the database reviewer |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
@@ -1827,6 +1828,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-38 | UserStory-13 | Chats: photos, videos, voice notes + push               | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-36, Backend-31                |
 | Backend-39 | UserStory-14 | Chats: username search, chat requests, group invites    | Akshara | Normal   |    14:00 | todo       | Backend-36, Backend-37 (D-19 decided) |
 | Backend-40 | UserStory-15 | Update profile API (`PATCH /users/me`)                  | Akshara | Normal   |    06:00 | in review  | —                                     |
+| Backend-41 | UserStory-16 | Chats: contact info, About, media/links/docs, search in chat, jump to | Akshara | Normal | — | in review | DB review (slot 15) |
 | Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
 | Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
 | Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
@@ -3428,6 +3430,76 @@ Depends on: Backend-33 (avatar uploads). No migration.
 
 ---
 
+#### Backend-41 · Chats: contact info, About, media/links/docs, search inside a chat, jump to
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-41] Chats: contact info endpoint, About on the profile, media/links/docs lists per chat, search inside a chat, jump to` | Akshara Peraka | Normal | — | `backend,chat,profile` |
+
+Mantis 0032996.
+
+**Description**
+
+```text
+Goal
+Everything the Contact info screen and the "Media, links and docs" screen need, plus search inside a chat.
+
+About (extends Backend-40)
+- users.about (0..139 characters, nullable) and users.about_updated_at.
+- PATCH /users/me accepts { about } (null or "" clears it); GET /users/me returns about, aboutUpdatedAt.
+
+Contact info
+GET /chats/{id}/info (member of the chat; direct chats only, a group is 400: groups keep GET /chats/{id})
+-> { user: { id, name, username, avatarUrl, avatarFullUrl, about, aboutUpdatedAt, online, lastSeenAt,
+             relation: family | connected, deleted },
+     muted, mutedUntil, counts: { media, links, docs }, latestMedia: [ up to 8 { messageId, kind, thumbnailUrl } ],
+     storageBytes, commonGroups: [ { id, title, avatarUrl, memberCount } ], blocked: { byMe, byThem } }
+- About and last seen: only people who share a chat with me (being in this chat proves it).
+- blocked is { false, false } until Backend-42; counts.docs is 0 until Backend-43.
+
+Media, links and docs (direct chats and groups)
+GET /chats/{id}/media?type=media|links|docs&cursor=&limit=50, newest first
+- media: { messageId, kind, url, thumbnailUrl, width, height, durationSeconds, createdAt, senderId }
+- links: one item per text message with a link: { messageId, url, domain, urls, text, createdAt, senderId }
+- docs: empty until Backend-43.
+- Respects delete for me, delete for everyone and the membership window (clear chat: Backend-44).
+
+Search inside a chat
+GET /chats/{id}/messages/search?q=&cursor=&limit=30 (q at least 2 characters)
+-> { items: [ { messageId, snippet, createdAt, senderId } ], nextCursor }, newest first; text and captions,
+   any case, % and _ matched as typed; never messages hidden for me or deleted for everyone.
+
+Jump to a message
+GET /chats/{id}/messages?around={messageId}&limit=50
+-> { items (newest first, target in the middle), nextCursor, hasOlder, hasNewer }; 404 if not in this chat or not visible.
+
+Data: migration slot 15 (0040_chat_info), see §4.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A: PATCH /users/me { about: "Don't promise, just prove it" }.
+2. B: GET /chats/{directId}/info -> A's about, lastSeenAt, relation, commonGroups.
+3. Send 2 photos and "see https://example.com/x": ?type=media -> 2, ?type=links -> 1 with domain example.com.
+4. Delete one photo for everyone: media count 1.
+5. GET /chats/{id}/messages/search?q=exam -> the link message; GET ?around=<its id> -> it is in the page.
+6. C (not a member): 404 on all of the above.
+```
+
+**Additional Information**
+
+```text
+Built: backend/src/chats/chat-info.service.ts (info, media, search), chats.service.ts (around),
+users (about); migration 0040_chat_info; e2e backend/test/chat-info.e2e-spec.ts (28 cases, incl.
+search over 50,000 messages); Postman folder "1k · Mobile API — chat info (Backend-41)".
+Depends on: Backend-36, Backend-40. Docs tab: Backend-43. Blocking: Backend-42. Clear chat: Backend-44.
+Migration slot 15, needs the database reviewer (new columns, backfill, index).
+[UserStory-16]
+```
+
+---
+
 ### Carried-over stories (from #2611.02)
 
 The tasks under these stories already exist in the portal with their old IDs (BE-02, BE-09, BE-14, BE-16, BE-17, MOB-02). Their cards stay in §5. Move those tickets to MandM-Release-2 in the portal; do not create them again.
@@ -4363,3 +4435,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-11 | **Chats built (Backend-36, 37, 38), on the D-18 defaults** (family plus verified email/phone contacts, groups up to 50, not end-to-end encrypted, delete for everyone within 1 hour). REST under `/chats` and `/messages`; WebSocket `wss://<api>/api/v1/ws` (events, typing, receipts, presence; Redis pub/sub with `REDIS_URL`, in-process without it); chat photos, videos and voice notes through `POST /uploads` with `purpose: chat`; push through the worker (`chat_push` jobs). Migrations 0036 and 0037 (slot 13). New env `REDIS_URL`; `docker compose up -d redis` for local. k6 script `backend/scripts/load/chat-ws.k6.js`. Not yet run: e2e and migrations (no local database at the time). |
 | 2026-12-15 | **Find people and chat requests, like Instagram.** New story **UserStory-14** with **Backend-39** user search by username, chat requests (send, accept, delete, cancel), group invites (14:00, Akshara Peraka) and **Mobile-24** Find people, Requests and group invites (16:00, owner not yet assigned). New decision **D-19**, decided by the lead: anyone can find anyone by username; outside shared vaults only a request, with no message, and chatting starts after Accept; family chats directly as before; a request not accepted stays open and the sender is never told; one open request per pair. Migration slot 14 reserved. To confirm: groups "like Instagram" (strangers get an invite), re-sending after cancelling, blocking/reporting. Backend total 228:00 → 242:00, mobile total 132:00 → 148:00. |
 | 2026-12-16 | **Update profile.** New story **UserStory-15** (edit my name, profile photo, time zone and language) with **Backend-40** `PATCH /users/me` (06:00, Akshara Peraka; built, in review: no migration, 422 per field, audit-logged as `user.profile_updated`, `GET /users/me` gains `locale`) and **Mobile-25** Me → Edit profile (08:00, owner not yet assigned). Email and phone stay read-only (D-3); username keeps its own route. Backend total 242:00 → 248:00, mobile total 148:00 → 156:00. |
+| 2026-12-16 | **Backend-41 built (Mantis 0032996, UserStory-16):** About on the profile (`PATCH /users/me { about }`), `GET /chats/{id}/info` (contact info of a direct chat), `GET /chats/{id}/media?type=media\|links\|docs`, `GET /chats/{id}/messages/search`, and `GET /chats/{id}/messages?around=` (jump to). Migration slot 15: `0040_chat_info`. Docs list and `blocked` wait for Backend-43 and Backend-42. The ticket has no estimate, so totals are unchanged. |

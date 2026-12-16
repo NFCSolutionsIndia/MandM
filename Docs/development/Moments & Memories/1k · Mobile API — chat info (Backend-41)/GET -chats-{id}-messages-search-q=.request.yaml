@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /chats/{id}/messages/search?q="
+description: "Text and captions containing q (at least 2 characters, any case; % and _ are matched as typed), newest first, 30 a page. Never messages deleted for you or for everyone. Open a hit with GET /chats/{id}/messages?around=<messageId>."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages/search?q=exam&limit=30"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-messages-search-q=.resources/examples
+order: 6000

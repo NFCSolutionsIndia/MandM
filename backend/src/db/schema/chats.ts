@@ -5,6 +5,7 @@ import {
   index,
   jsonb,
   pgTable,
+  text,
   primaryKey,
   uniqueIndex,
   uuid,
@@ -140,6 +141,12 @@ export const messages = pgTable(
 
     /** System messages: `{ action, actorId, userIds }`. */
     meta: jsonb('meta'),
+
+    /**
+     * The URLs in a text message (Backend-41, the Links tab), taken out by
+     * `app_chat_links(body)` when the message is sent; null when there are none.
+     */
+    links: text('links').array(),
 
     createdAt: createdAt(),
     editedAt: utcTimestamp('edited_at'),

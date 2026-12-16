@@ -1,0 +1,3 @@
+$kind: collection
+description: "Backend-41. About on the profile, the contact info screen of a direct chat, the \"Media, links and docs\" lists, search inside a chat and jump to a message. Set {{chatId}} to a direct chat, {{groupId}} to a group and {{messageId}} to a message in {{chatId}}. Someone not in the chat gets 404 on every request here."
+order: 5980

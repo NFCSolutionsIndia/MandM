@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { ChatEvents } from './chat-events.js';
+import { ChatInfoService } from './chat-info.service.js';
 import { ChatGateway } from './chat.gateway.js';
 import { ChatRedis } from './chat-redis.js';
 import { ChatRequestsController, UserSearchController } from './chat-requests.controller.js';
@@ -12,7 +13,8 @@ import { RateLimiter } from './rate-limiter.js';
 
 /**
  * Chats: REST (Backend-36), the WebSocket at /api/v1/ws with Redis fan-out and
- * presence (Backend-37), username search and chat requests (Backend-39).
+ * presence (Backend-37), username search and chat requests (Backend-39), contact info,
+ * media/links/docs and search inside a chat (Backend-41).
  * Push (Backend-38/39) runs in the worker off jobs queued with each change.
  */
 @Module({
@@ -24,6 +26,7 @@ import { RateLimiter } from './rate-limiter.js';
     RateLimiter,
     ChatsService,
     ChatRequestsService,
+    ChatInfoService,
     ChatGateway,
   ],
   exports: [ChatsService, ChatEvents, PresenceService],

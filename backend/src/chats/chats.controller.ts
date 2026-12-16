@@ -15,6 +15,8 @@ import {
 import { ZodValidationPipe } from '../common/zod.pipe.js';
 import {
   addMembersSchema,
+  chatMediaSchema,
+  chatSearchSchema,
   contactsSchema,
   createGroupSchema,
   deleteMessageSchema,
@@ -26,6 +28,8 @@ import {
   sendMessageSchema,
   updateGroupSchema,
   type AddMembersDto,
+  type ChatMediaDto,
+  type ChatSearchDto,
   type ContactsDto,
   type CreateGroupDto,
   type DeleteMessageDto,
@@ -37,6 +41,7 @@ import {
   type SendMessageDto,
   type UpdateGroupDto,
 } from './chats.dto.js';
+import { ChatInfoService } from './chat-info.service.js';
 import { ChatsService } from './chats.service.js';
 
 /**
@@ -45,7 +50,10 @@ import { ChatsService } from './chats.service.js';
  */
 @Controller('chats')
 export class ChatsController {
-  constructor(private readonly chats: ChatsService) {}
+  constructor(
+    private readonly chats: ChatsService,
+    private readonly info: ChatInfoService,
+  ) {}
 
   /** `GET /chats?cursor=&limit=30`: newest message first. */
   @Get()
@@ -115,7 +123,31 @@ export class ChatsController {
     return this.chats.mute(id, body);
   }
 
-  /** `GET /chats/{id}/messages?before=|after=&limit=50`. */
+  /** Backend-41: `GET /chats/{id}/info`, the contact info screen of a direct chat. */
+  @Get(':id/info')
+  async contactInfo(@Param('id', ParseUUIDPipe) id: string) {
+    return this.info.info(id);
+  }
+
+  /** Backend-41: `GET /chats/{id}/media?type=media|links|docs&cursor=&limit=50`. */
+  @Get(':id/media')
+  async media(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(chatMediaSchema)) query: ChatMediaDto,
+  ) {
+    return this.info.media(id, query);
+  }
+
+  /** Backend-41: `GET /chats/{id}/messages/search?q=&cursor=&limit=30`. */
+  @Get(':id/messages/search')
+  async search(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(chatSearchSchema)) query: ChatSearchDto,
+  ) {
+    return this.info.search(id, query);
+  }
+
+  /** `GET /chats/{id}/messages?before=|after=|around=&limit=50` (around: Backend-41, "jump to"). */
   @Get(':id/messages')
   async messages(
     @Param('id', ParseUUIDPipe) id: string,

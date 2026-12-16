@@ -3,9 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DbService } from '../db/db.service.js';
 import { chatPushMessage, chatRequestPushMessage } from '../worker/chat-push.handler.js';
 import { CHAT_EVENTS_CHANNEL, ChatEvents, type ChatEvent } from './chat-events.js';
+import { likePattern, linkDomain, openableLink, snippet } from './chat-info.service.js';
 import type { ChatRedis } from './chat-redis.js';
 import { DELETED_TEXT, previewText, systemText, type NameOf } from './chat-text.js';
 import {
+  chatMediaSchema,
+  chatSearchSchema,
   createGroupSchema,
   listMessagesSchema,
   muteSchema,
@@ -255,5 +258,51 @@ describe('chat requests (Backend-39)', () => {
     for (let i = 0; i < 4; i++) hits.push(await limiter.hit('search:me', 3, 60));
     expect(hits).toEqual([true, true, true, false]);
     expect(await limiter.hit('search:other', 3, 60)).toBe(true);
+  });
+});
+
+describe('Backend-41 helpers', () => {
+  it('linkDomain: host without www, lower-case; null when it does not parse', () => {
+    expect(linkDomain('https://Example.com/x')).toBe('example.com');
+    expect(linkDomain('www.foo.org')).toBe('foo.org');
+    expect(linkDomain('http://sub.bar.io:8080/p?q=1')).toBe('sub.bar.io');
+    expect(linkDomain('https://')).toBeNull();
+  });
+
+  it('openableLink adds https:// to a www. link only', () => {
+    expect(openableLink('www.foo.org')).toBe('https://www.foo.org');
+    expect(openableLink('http://a.com')).toBe('http://a.com');
+  });
+
+  it('likePattern matches % _ and \\ literally', () => {
+    expect(likePattern('50%')).toBe('%50\\%%');
+    expect(likePattern('a_b')).toBe('%a\\_b%');
+    expect(likePattern('c:\\x')).toBe('%c:\\\\x%');
+  });
+
+  it('snippet keeps short text whole and cuts long text around the match', () => {
+    expect(snippet('  see   https://example.com/x ', 'exam')).toBe('see https://example.com/x');
+    const long = `${'a '.repeat(100)}NEEDLE${' b'.repeat(100)}`;
+    const cut = snippet(long, 'needle');
+    expect(cut.startsWith('…')).toBe(true);
+    expect(cut.endsWith('…')).toBe(true);
+    expect(cut).toContain('NEEDLE');
+    expect(cut.length).toBeLessThanOrEqual(122);
+  });
+
+  it('chatMediaSchema defaults to media/50 and refuses other types', () => {
+    expect(chatMediaSchema.parse({})).toEqual({ type: 'media', limit: 50 });
+    expect(chatMediaSchema.safeParse({ type: 'files' }).success).toBe(false);
+  });
+
+  it('chatSearchSchema trims and needs 2 characters', () => {
+    expect(chatSearchSchema.parse({ q: '  hi ' })).toMatchObject({ q: 'hi', limit: 30 });
+    expect(chatSearchSchema.safeParse({ q: ' h ' }).success).toBe(false);
+  });
+
+  it('listMessagesSchema allows one of before, after, around', () => {
+    const id = ME;
+    expect(listMessagesSchema.safeParse({ around: id }).success).toBe(true);
+    expect(listMessagesSchema.safeParse({ around: id, after: id }).success).toBe(false);
   });
 });

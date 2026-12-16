@@ -1,0 +1,37 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/users/me"
+  method: PATCH
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "about": "Don't promise, just prove it"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0193a1b2-0000-7000-8000-000000000001",
+        "email": "asha@example.com",
+        "username": "asha",
+        "name": "Asha",
+        "plan": "free",
+        "timezone": "Asia/Kolkata",
+        "locale": "en-IN",
+        "about": "Don't promise, just prove it",
+        "aboutUpdatedAt": "2026-12-16T09:30:00.000Z",
+        "avatarUrl": null,
+        "createdAt": "2026-11-15T10:00:00.000Z",
+        "usernameChangedAt": null,
+        "usernameChangeableAt": null
+      }
+order: 1000

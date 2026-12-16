@@ -1,0 +1,42 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{chatId}}/media?type=media&limit=50"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "messageId": "0193a1c0-0000-7000-8000-000000000012",
+            "kind": "photo",
+            "url": "https://r2.example/chat/original?sig",
+            "thumbnailUrl": "https://r2.example/chat/thumb?sig",
+            "width": 1600,
+            "height": 1200,
+            "durationSeconds": null,
+            "createdAt": "2026-12-16T09:40:00.000Z",
+            "senderId": "0193a1b2-0000-7000-8000-000000000001"
+          },
+          {
+            "messageId": "0193a1c0-0000-7000-8000-000000000011",
+            "kind": "video",
+            "url": "https://r2.example/chat/video?sig",
+            "thumbnailUrl": "https://r2.example/chat/poster?sig",
+            "width": 1920,
+            "height": 1080,
+            "durationSeconds": 12.3,
+            "createdAt": "2026-12-15T18:05:00.000Z",
+            "senderId": "0193a1b2-0000-7000-8000-000000000002"
+          }
+        ],
+        "nextCursor": null
+      }
+order: 1000

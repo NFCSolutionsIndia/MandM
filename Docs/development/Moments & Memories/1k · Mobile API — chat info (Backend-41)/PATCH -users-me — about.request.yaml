@@ -1,0 +1,22 @@
+$kind: http-request
+name: "PATCH /users/me — about"
+description: "Backend-41: About, 0..139 characters (an emoji counts as one). null or \"\" clears it. aboutUpdatedAt moves only when the text changes. 422 when longer or with a line break."
+url: "{{baseUrl}}/api/v1/users/me"
+method: PATCH
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "about": "Don't promise, just prove it"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('about', () => pm.expect(pm.response.json().about).to.eql("Don't promise, just prove it"));
+    language: text/javascript
+examples: ./.resources/PATCH -users-me — about.resources/examples
+order: 1000

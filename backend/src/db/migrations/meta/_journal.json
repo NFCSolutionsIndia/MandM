@@ -281,6 +281,13 @@
       "when": 1797339683805,
       "tag": "0039_media_hub_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797425494097,
+      "tag": "0040_chat_info",
+      "breakpoints": true
     }
   ]
 }

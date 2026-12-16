@@ -295,6 +295,7 @@ export class ChatsService {
    * reconnect, Backend-37). Neither: the newest page.
    */
   async messages(chatId: string, dto: ListMessagesDto) {
+    if (dto.around) return this.messagesAround(chatId, dto.around, dto.limit);
     return this.db.tx(async (tx) => {
       await this.assertInChat(tx, chatId);
 
@@ -311,6 +312,49 @@ export class ChatsService {
         items,
         // Pass back as `before` (newest-first pages) or `after` (catch-up).
         nextCursor: more ? (page.at(-1)?.id ?? null) : null,
+      };
+    });
+  }
+
+  /**
+   * Backend-41, "jump to": the page with `around` in the middle, newest first
+   * like every page. Older messages continue with `before = nextCursor`,
+   * newer ones with `after = <first item's id>`. 404 when the message is not
+   * in this chat or the caller cannot see it (outside their window, or
+   * deleted for them).
+   */
+  private async messagesAround(chatId: string, around: string, limit: number) {
+    return this.db.tx(async (tx) => {
+      await this.assertInChat(tx, chatId);
+      const target = await tx.execute(sql`
+        SELECT 1 FROM messages m
+         WHERE m.id = ${around} AND m.conversation_id = ${chatId}
+           AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                            WHERE h.message_id = m.id AND h.user_id = app_current_user())
+      `);
+      if (!target.rows[0]) throw new NotFoundException();
+
+      // The target and the newer half, then the older half: target in the middle.
+      const olderCount = Math.floor((limit - 1) / 2);
+      const newerCount = limit - olderCount;
+      const [newer, older] = [
+        await tx.execute<MessageRow>(
+          messageSql(sql`m.conversation_id = ${chatId} AND m.id >= ${around}::uuid`, true, newerCount + 1),
+        ),
+        await tx.execute<MessageRow>(
+          messageSql(sql`m.conversation_id = ${chatId} AND m.id < ${around}::uuid`, false, olderCount + 1),
+        ),
+      ];
+      const hasNewer = newer.rows.length > newerCount;
+      const hasOlder = older.rows.length > olderCount;
+      const olderPage = older.rows.slice(0, olderCount);
+      const rows = [...newer.rows.slice(0, newerCount).reverse(), ...olderPage];
+
+      return {
+        items: await this.presentMessages(tx, rows),
+        nextCursor: hasOlder ? (olderPage.at(-1)?.id ?? around) : null,
+        hasOlder,
+        hasNewer,
       };
     });
   }
