@@ -201,12 +201,17 @@ describe('Update profile (Backend-40)', () => {
     expect(rows[0]).toEqual({ name: 'sam', avatar_media_id: null });
   });
 
-  it('other people see the new name (search)', async () => {
+  it('other people see the new name and photo (search)', async () => {
     const res = await http()
       .get('/api/v1/users/search?q=ria')
       .set('Authorization', `Bearer ${sam.token}`)
       .expect(200);
-    expect(res.body.items.map((i: { name: string }) => i.name)).toEqual(['Ria Sharma']);
+    expect(res.body.items).toEqual([
+      expect.objectContaining({
+        name: 'Ria Sharma',
+        avatarUrl: `https://fake.r2/k/${ids.avatar}/original?download=1`,
+      }),
+    ]);
   });
 
   it('every real change is audit-logged with old and new values; a no-op is not', async () => {
