@@ -215,7 +215,8 @@ export class ChatGateway implements OnApplicationBootstrap, OnApplicationShutdow
       error.status = 404;
       throw error;
     }
-    const others = members.filter((id) => id !== client.userId);
+    // Backend-42: no typing either way between blocked people.
+    const others = await this.chats.withoutBlocks(members.filter((id) => id !== client.userId));
     if (others.length === 0) return;
     this.events.publish({
       type: 'typing',

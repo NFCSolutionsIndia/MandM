@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /chats/{id}/media?type=media"
+description: "Photos and videos, newest first (group them by month in the app). Pass nextCursor as cursor for the next page. Direct chats and groups. Leaves out delete for me / for everyone and anything outside your time in the chat."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/media?type=media&limit=50"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-media-type=media.resources/examples
+order: 3000

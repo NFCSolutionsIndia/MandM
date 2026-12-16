@@ -31,6 +31,9 @@ const IANA_ZONE = /^(?:UTC|[A-Z][A-Za-z_-]+(?:\/[A-Za-z0-9_+-]+){1,2})$/;
 /** BCP 47, as the app sends it: `en`, `en-IN`, `hi-IN`, `zh-Hant-TW`. */
 const LOCALE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}$/;
 
+/** WhatsApp's limit for "About" (Backend-41); the column is varchar(139). */
+export const ABOUT_MAX = 139;
+
 /** No control characters (newlines, tabs, NUL) in a name shown everywhere. */
 // oxlint-disable-next-line no-control-regex -- finding control characters is the point
 const CONTROL = /[\u0000-\u001F\u007F]/;
@@ -67,9 +70,20 @@ export const updateProfileSchema = z
       .max(16)
       .regex(LOCALE, 'is not a language tag such as en-IN')
       .optional(),
+    /**
+     * Backend-41: "About", 0..139 characters (counted as PostgreSQL counts
+     * them: an emoji is one). null or "" clears it.
+     */
+    about: z
+      .string()
+      .nullable()
+      .transform((s) => (s === null ? null : s.trim() || null))
+      .refine((s) => s === null || Array.from(s).length <= ABOUT_MAX, `is too long (${ABOUT_MAX} characters at most)`)
+      .refine((s) => s === null || !CONTROL.test(s), 'contains characters that are not allowed')
+      .optional(),
   })
   .strict()
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
-    message: 'Send at least one of name, avatarMediaId, timezone, locale',
+    message: 'Send at least one of name, avatarMediaId, timezone, locale, about',
   });
 export type UpdateProfileDto = z.infer<typeof updateProfileSchema>;

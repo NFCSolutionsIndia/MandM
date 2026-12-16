@@ -1,0 +1,44 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{chatId}}/info"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "user": {
+          "id": "0193a1b2-0000-7000-8000-000000000001",
+          "name": "Bina",
+          "username": "bina",
+          "avatarUrl": null,
+          "avatarFullUrl": null,
+          "about": null,
+          "aboutUpdatedAt": null,
+          "online": false,
+          "lastSeenAt": null,
+          "relation": "family",
+          "deleted": false
+        },
+        "muted": false,
+        "mutedUntil": null,
+        "counts": {
+          "media": 0,
+          "links": 0,
+          "docs": 0
+        },
+        "latestMedia": [],
+        "storageBytes": 0,
+        "commonGroups": [],
+        "blocked": {
+          "byMe": false,
+          "byThem": true
+        }
+      }
+order: 1000

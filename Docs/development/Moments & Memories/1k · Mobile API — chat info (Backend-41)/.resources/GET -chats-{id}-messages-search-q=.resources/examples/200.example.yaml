@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages/search?q=exam&limit=30"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "messageId": "0193a1c0-0000-7000-8000-000000000013",
+            "snippet": "see https://example.com/x",
+            "createdAt": "2026-12-16T09:41:00.000Z",
+            "senderId": "0193a1b2-0000-7000-8000-000000000001"
+          }
+        ],
+        "nextCursor": null
+      }
+order: 1000

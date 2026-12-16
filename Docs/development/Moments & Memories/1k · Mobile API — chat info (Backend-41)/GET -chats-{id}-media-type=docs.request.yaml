@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /chats/{id}/media?type=docs"
+description: "Documents. Empty until document messages exist (Backend-43); then items are { messageId, fileName, mimeType, sizeBytes, url, createdAt }."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/media?type=docs"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-media-type=docs.resources/examples
+order: 5000

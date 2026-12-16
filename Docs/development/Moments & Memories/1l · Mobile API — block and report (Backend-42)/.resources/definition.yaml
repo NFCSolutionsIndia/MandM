@@ -1,0 +1,3 @@
+$kind: collection
+description: "Backend-42 (D-22 defaults). Set {{userId}} to the person to block or report and {{chatId}} to your direct chat with them. A block either way: no messages in the direct chat (403 code chat_blocked), no chat request (403), not added to new groups (silently). The blocked person stops seeing your photo, About, online and last seen; no typing or presence either way. Groups you are both already in are unchanged."
+order: 5990

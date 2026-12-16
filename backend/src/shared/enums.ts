@@ -454,6 +454,12 @@ export const CHAT_ROLE = ['admin', 'member'] as const;
  */
 export const MESSAGE_KIND = ['text', 'photo', 'video', 'voice', 'system'] as const;
 
+/** Why a user reports another (Backend-42). */
+export const REPORT_REASON = ['spam', 'harassment', 'inappropriate', 'other'] as const;
+
+/** A report waits for a person to review it (Admin, later). */
+export const REPORT_STATUS = ['open', 'reviewed'] as const;
+
 /** A request to chat with someone (Backend-39), or an invite into a group. */
 export const CHAT_REQUEST_KIND = ['direct', 'group'] as const;
 
@@ -596,4 +602,6 @@ export const ENUMS = Object.freeze({
   message_kind: MESSAGE_KIND,
   chat_request_kind: CHAT_REQUEST_KIND,
   chat_request_status: CHAT_REQUEST_STATUS,
+  report_reason: REPORT_REASON,
+  report_status: REPORT_STATUS,
 });

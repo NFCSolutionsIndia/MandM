@@ -1,0 +1,15 @@
+$kind: http-request
+name: "GET /chats/{id}/messages?around={messageId}"
+description: "Jump to a message: the page with it in the middle, newest first like every page. Older: before=nextCursor. Newer: after=<first item id>. 404 when the message is not in this chat or you cannot see it."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages?around={{messageId}}&limit=50"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('flags', () => pm.expect(pm.response.json()).to.have.keys('items', 'nextCursor', 'hasOlder', 'hasNewer'));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-messages-around={messageId}.resources/examples
+order: 7000

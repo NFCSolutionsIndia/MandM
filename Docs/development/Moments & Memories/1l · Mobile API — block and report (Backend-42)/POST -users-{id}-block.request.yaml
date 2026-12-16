@@ -1,0 +1,14 @@
+$kind: http-request
+name: "POST /users/{id}/block"
+description: "204, idempotent. Yourself: 400. Unknown or deleted user: 404. Their open request to you is hidden (they are not told); yours to them is cancelled."
+url: "{{baseUrl}}/api/v1/users/{{userId}}/block"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('204', () => pm.response.to.have.status(204));
+    language: text/javascript
+examples: ./.resources/POST -users-{id}-block.resources/examples
+order: 1000

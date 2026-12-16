@@ -1,0 +1,15 @@
+$kind: http-request
+name: "GET /chats/{id}/info"
+description: "Contact info of a direct chat (a group is 400: use GET /chats/{id}). About, online and lastSeenAt only for people who share a chat with you. counts.docs is 0 and blocked is false until Backend-43 / Backend-42. storageBytes: the files still in this chat for you."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/info"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('has counts', () => pm.expect(pm.response.json().counts).to.have.keys('media', 'links', 'docs'));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-info.resources/examples
+order: 2000

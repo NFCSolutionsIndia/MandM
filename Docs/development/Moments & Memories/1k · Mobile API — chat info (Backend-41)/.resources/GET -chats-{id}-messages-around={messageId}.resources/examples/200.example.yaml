@@ -1,0 +1,40 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages?around={{messageId}}&limit=50"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "0193a1c0-0000-7000-8000-000000000014",
+            "kind": "text",
+            "text": "Nice!",
+            "mine": false
+          },
+          {
+            "id": "0193a1c0-0000-7000-8000-000000000013",
+            "kind": "text",
+            "text": "see https://example.com/x",
+            "mine": true
+          },
+          {
+            "id": "0193a1c0-0000-7000-8000-000000000012",
+            "kind": "photo",
+            "text": null,
+            "mine": true
+          }
+        ],
+        "nextCursor": "0193a1c0-0000-7000-8000-000000000012",
+        "hasOlder": true,
+        "hasNewer": true
+      }
+order: 1000

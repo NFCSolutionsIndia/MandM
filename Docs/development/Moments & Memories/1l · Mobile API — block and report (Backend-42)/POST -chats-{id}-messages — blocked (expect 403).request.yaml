@@ -1,0 +1,24 @@
+$kind: http-request
+name: "POST /chats/{id}/messages — blocked (expect 403)"
+description: "In a direct chat with a block either way."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "clientId": "{{$guid}}",
+      "kind": "text",
+      "body": "hello?"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('403', () => pm.response.to.have.status(403));
+      pm.test('chat_blocked', () => pm.expect(pm.response.json().code).to.eql('chat_blocked'));
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-messages — blocked (expect 403).resources/examples
+order: 5000

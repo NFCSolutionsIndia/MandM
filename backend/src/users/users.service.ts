@@ -31,6 +31,8 @@ type MeRow = {
   plan: string;
   timezone: string;
   locale: string;
+  about: string | null;
+  about_updated_at: Date | string | null;
   avatar_key: string | null;
   created_at: Date;
   username_changed_at: Date | string | null;
@@ -57,7 +59,7 @@ export class UsersService {
   async me() {
     const result = await this.db.tx((tx) =>
       tx.execute<MeRow>(
-        sql`SELECT u.id, u.email, u.username::text AS username, u.name, u.plan, u.timezone, u.locale,
+        sql`SELECT u.id, u.email, u.username::text AS username, u.name, u.plan, u.timezone, u.locale, u.about, u.about_updated_at,
                    a.storage_key AS avatar_key, u.created_at, u.username_changed_at
               FROM users u
               LEFT JOIN media_assets a ON a.id = u.avatar_media_id AND a.deleted_at IS NULL
@@ -77,6 +79,9 @@ export class UsersService {
       timezone: user.timezone,
       /** BCP 47, e.g. `en-IN`. Dates and numbers are formatted in it. */
       locale: user.locale,
+      /** Backend-41: "About", shown on the contact info screen; null when not set. */
+      about: user.about,
+      aboutUpdatedAt: this.iso(user.about_updated_at),
       /** Home's top-right photo. A short-lived signed URL, or null. */
       avatarUrl: user.avatar_key ? await this.avatarUrl(user.avatar_key) : null,
       createdAt: user.created_at,
@@ -117,11 +122,15 @@ export class UsersService {
         if (!zone.rows[0]) throw this.invalid('timezone', 'is not a known time zone');
       }
 
-      const before = await tx.execute<{ name: string; avatar_media_id: string | null; timezone: string; locale: string }>(
-        sql`SELECT name, avatar_media_id, timezone, locale FROM users WHERE id = app_current_user()`,
+      const before = await tx.execute<{
+        name: string; avatar_media_id: string | null; timezone: string; locale: string; about: string | null;
+      }>(
+        sql`SELECT name, avatar_media_id, timezone, locale, about FROM users WHERE id = app_current_user()`,
       );
       const old = before.rows[0];
       if (!old) throw new UnauthorizedException();
+      const aboutSent = dto.about !== undefined;
+      const aboutChanged = aboutSent && (dto.about ?? null) !== old.about;
 
       await tx.execute(sql`
         UPDATE users
@@ -129,7 +138,9 @@ export class UsersService {
                avatar_media_id = CASE WHEN ${avatarSent} THEN ${dto.avatarMediaId ?? null}::uuid
                                       ELSE avatar_media_id END,
                timezone        = COALESCE(${dto.timezone ?? null}, timezone),
-               locale          = COALESCE(${dto.locale ?? null}, locale)
+               locale          = COALESCE(${dto.locale ?? null}, locale),
+               about           = CASE WHEN ${aboutSent} THEN ${dto.about ?? null}::varchar ELSE about END,
+               about_updated_at = CASE WHEN ${aboutChanged} THEN now() ELSE about_updated_at END
          WHERE id = app_current_user()`);
 
       // Audit only what really changed, with the old and new values (no file keys).
@@ -144,6 +155,7 @@ export class UsersService {
       if (dto.locale !== undefined && dto.locale !== old.locale) {
         changed.locale = { old: old.locale, new: dto.locale };
       }
+      if (aboutChanged) changed.about = { old: old.about, new: dto.about ?? null };
       if (Object.keys(changed).length > 0) {
         await tx.execute(sql`
           INSERT INTO audit_logs (id, actor_type, actor_id, action, resource_type, resource_id, metadata)

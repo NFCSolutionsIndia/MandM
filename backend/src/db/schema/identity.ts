@@ -95,6 +95,14 @@ export const users = pgTable(
     locale: varchar('locale', { length: 16 }).notNull().default('en-IN'),
 
     /**
+     * "About" on the contact info screen (Backend-41), like WhatsApp's: up to
+     * 139 characters, null when not set. Shown only to people who share a chat
+     * with the user, the same rule as presence.
+     */
+    about: varchar('about', { length: 139 }),
+    aboutUpdatedAt: utcTimestamp('about_updated_at'),
+
+    /**
      * An IANA zone name — `Asia/Kolkata`, never `IST`. An abbreviation is
      * ambiguous across countries, and this column decides which morning a
      * capsule arrives in twenty years from now.

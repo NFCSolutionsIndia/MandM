@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { REPORT_REASON } from '../shared/enums.js';
+
 /** D-18 default: how long after sending a message may be deleted for everyone. */
 export const DELETE_FOR_EVERYONE_WINDOW = '1 hour';
 
@@ -58,10 +60,12 @@ export const listMessagesSchema = z
   .object({
     before: uuid.optional(),
     after: uuid.optional(),
+    /** Backend-41: the page with this message in the middle ("jump to"). */
+    around: uuid.optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })
-  .refine((q) => !(q.before && q.after), {
-    message: 'give before or after, not both',
+  .refine((q) => [q.before, q.after, q.around].filter(Boolean).length <= 1, {
+    message: 'give at most one of before, after or around',
     path: ['before'],
   });
 
@@ -116,6 +120,27 @@ export type PointerDto = z.infer<typeof pointerSchema>;
 export type DeleteMessageDto = z.infer<typeof deleteMessageSchema>;
 export type ContactsDto = z.infer<typeof contactsSchema>;
 
+// ─── Backend-41: contact info, media/links/docs, search inside a chat ──────
+
+export const CHAT_MEDIA_TYPES = ['media', 'links', 'docs'] as const;
+
+/** `GET /chats/{id}/media?type=&cursor=&limit=`: cursor is the last messageId of the page. */
+export const chatMediaSchema = z.object({
+  type: z.enum(CHAT_MEDIA_TYPES).default('media'),
+  cursor: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+/** `GET /chats/{id}/messages/search?q=&cursor=&limit=`. */
+export const chatSearchSchema = z.object({
+  q: z.string().trim().min(2, 'type at least 2 characters').max(100),
+  cursor: uuid.optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(30),
+});
+
+export type ChatMediaDto = z.infer<typeof chatMediaSchema>;
+export type ChatSearchDto = z.infer<typeof chatSearchSchema>;
+
 // ─── Backend-39: username search and chat requests ──────────────────────────
 
 /** Searches per user per minute (anti-scraping, Backend-39). */
@@ -145,3 +170,23 @@ export const listChatRequestsSchema = z.object({
 export type UserSearchDto = z.infer<typeof userSearchSchema>;
 export type CreateChatRequestDto = z.infer<typeof createChatRequestSchema>;
 export type ListChatRequestsDto = z.infer<typeof listChatRequestsSchema>;
+
+// ─── Backend-42: block and report ───────────────────────────────────────────
+
+/** `GET /users/me/blocked?cursor=&limit=`. */
+export const blockedListSchema = z.object({
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+/** `POST /users/{id}/report { reason, note?, block? }`. */
+export const reportUserSchema = z
+  .object({
+    reason: z.enum(REPORT_REASON),
+    note: z.string().trim().max(500).optional(),
+    block: z.boolean().default(false),
+  })
+  .strict();
+
+export type BlockedListDto = z.infer<typeof blockedListSchema>;
+export type ReportUserDto = z.infer<typeof reportUserSchema>;

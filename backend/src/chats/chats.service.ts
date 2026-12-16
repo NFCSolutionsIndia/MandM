@@ -29,7 +29,7 @@ import {
   type SendMessageDto,
   type UpdateGroupDto,
 } from './chats.dto.js';
-import { chatErrors } from './chats.errors.js';
+import { chatBlocked, chatErrors } from './chats.errors.js';
 
 type Person = {
   id: string;
@@ -38,7 +38,12 @@ type Person = {
   avatarUrl: string | null;
   lastSeenAt: string | null;
   deleted: boolean;
+  /** Backend-42: they blocked the caller, so no photo, last seen or online. */
+  hidden: boolean;
 };
+
+/** Backend-42: who of a set has a block with the caller, and which way. */
+type Blocks = Map<string, { byMe: boolean; byThem: boolean }>;
 
 type ChatRow = {
   id: string;
@@ -103,6 +108,10 @@ const systemPeople = (rows: ChatRow[]): string[] =>
   rows.flatMap((r) => (r.last_kind === 'system' ? [r.last_meta?.actorId ?? '', ...(r.last_meta?.userIds ?? [])] : []))
     .filter(Boolean);
 
+/** The other person of each direct chat (Backend-42 block checks). */
+const otherUsers = (rows: ChatRow[]): string[] =>
+  rows.flatMap((r) => (r.kind === 'direct' && r.other_user_id ? [r.other_user_id] : []));
+
 /** `{a,b}`: Drizzle would spread a JS array into `($1, $2)`. */
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`;
 
@@ -139,18 +148,22 @@ export class ChatsService {
       before = [at, id];
     }
 
-    const { rows, people } = await this.db.tx(async (tx) => {
+    const { rows, people, blocks } = await this.db.tx(async (tx) => {
       const result = await tx.execute<ChatRow>(sql`
         SELECT * FROM app_chat_list(${before?.[0] ?? null}::timestamptz, ${before?.[1] ?? null}::uuid,
                                     ${dto.limit + 1}::integer, NULL::uuid)
       `);
-      return { rows: result.rows, people: await this.people(tx, systemPeople(result.rows)) };
+      return {
+        rows: result.rows,
+        people: await this.people(tx, systemPeople(result.rows)),
+        blocks: await this.blocks(tx, otherUsers(result.rows)),
+      };
     });
 
     const page = rows.slice(0, dto.limit);
     const last = page.at(-1);
     return {
-      items: await Promise.all(page.map((r) => this.presentChat(r, people))),
+      items: await Promise.all(page.map((r) => this.presentChat(r, people, blocks))),
       nextCursor:
         rows.length > dto.limit && last ? encodeCursor([iso(last.sort_at)!, last.id]) : null,
     };
@@ -170,8 +183,9 @@ export class ChatsService {
         ...members.rows.map((m) => m.user_id),
         ...systemPeople([chat]),
       ]);
+      const blocks = await this.blocks(tx, otherUsers([chat]));
       return {
-        ...(await this.presentChat(chat, people)),
+        ...(await this.presentChat(chat, people, blocks)),
         members: members.rows.map((m) => ({
           ...(people.get(m.user_id) ?? this.unknown(m.user_id)),
           role: m.role,
@@ -183,7 +197,7 @@ export class ChatsService {
     const online = await this.presence.online(chat.members.map((m) => m.id));
     return {
       ...chat,
-      members: chat.members.map((m) => ({ ...m, online: !m.deleted && online.has(m.id) })),
+      members: chat.members.map(({ hidden, ...m }) => ({ ...m, online: !m.deleted && !hidden && online.has(m.id) })),
     };
   }
 
@@ -295,6 +309,7 @@ export class ChatsService {
    * reconnect, Backend-37). Neither: the newest page.
    */
   async messages(chatId: string, dto: ListMessagesDto) {
+    if (dto.around) return this.messagesAround(chatId, dto.around, dto.limit);
     return this.db.tx(async (tx) => {
       await this.assertInChat(tx, chatId);
 
@@ -315,10 +330,56 @@ export class ChatsService {
     });
   }
 
+  /**
+   * Backend-41, "jump to": the page with `around` in the middle, newest first
+   * like every page. Older messages continue with `before = nextCursor`,
+   * newer ones with `after = <first item's id>`. 404 when the message is not
+   * in this chat or the caller cannot see it (outside their window, or
+   * deleted for them).
+   */
+  private async messagesAround(chatId: string, around: string, limit: number) {
+    return this.db.tx(async (tx) => {
+      await this.assertInChat(tx, chatId);
+      const target = await tx.execute(sql`
+        SELECT 1 FROM messages m
+         WHERE m.id = ${around} AND m.conversation_id = ${chatId}
+           AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                            WHERE h.message_id = m.id AND h.user_id = app_current_user())
+      `);
+      if (!target.rows[0]) throw new NotFoundException();
+
+      // The target and the newer half, then the older half: target in the middle.
+      const olderCount = Math.floor((limit - 1) / 2);
+      const newerCount = limit - olderCount;
+      const [newer, older] = [
+        await tx.execute<MessageRow>(
+          messageSql(sql`m.conversation_id = ${chatId} AND m.id >= ${around}::uuid`, true, newerCount + 1),
+        ),
+        await tx.execute<MessageRow>(
+          messageSql(sql`m.conversation_id = ${chatId} AND m.id < ${around}::uuid`, false, olderCount + 1),
+        ),
+      ];
+      const hasNewer = newer.rows.length > newerCount;
+      const hasOlder = older.rows.length > olderCount;
+      const olderPage = older.rows.slice(0, olderCount);
+      const rows = [...newer.rows.slice(0, newerCount).reverse(), ...olderPage];
+
+      return {
+        items: await this.presentMessages(tx, rows),
+        nextCursor: hasOlder ? (olderPage.at(-1)?.id ?? around) : null,
+        hasOlder,
+        hasNewer,
+      };
+    });
+  }
+
   async send(chatId: string, dto: SendMessageDto) {
     const { message, members, isNew } = await chatErrors(() =>
       this.db.tx(async (tx) => {
         await this.assertMember(tx, chatId);
+        // Backend-42: a direct chat with a block either way takes no messages.
+        const blocked = await tx.execute<{ b: boolean }>(sql`SELECT app_chat_send_blocked(${chatId}) AS b`);
+        if (blocked.rows[0]?.b) throw chatBlocked();
         await this.assertNotFlooding(tx);
 
         if (dto.replyToId) {
@@ -418,14 +479,16 @@ export class ChatsService {
   }
 
   async contacts(dto: ContactsDto) {
-    const result = await this.db.tx((tx) =>
-      tx.execute<{ id: string; name: string; username: string; avatar_key: string | null; via: string }>(sql`
+    const { result, blocks } = await this.db.tx(async (tx) => {
+      const result = await tx.execute<{ id: string; name: string; username: string; avatar_key: string | null; via: string }>(sql`
         SELECT * FROM app_chat_contacts(${dto.q ?? null}::text, ${dto.limit}::integer)
-      `),
-    );
+      `);
+      return { result, blocks: await this.blocks(tx, result.rows.map((r) => r.id)) };
+    });
     return {
+      // Backend-42: nobody to start a chat with across a block, either way.
       items: await Promise.all(
-        result.rows.map(async (r) => ({
+        result.rows.filter((r) => !blocks.has(r.id)).map(async (r) => ({
           id: r.id,
           name: r.name,
           username: r.username,
@@ -435,6 +498,13 @@ export class ChatsService {
         })),
       ),
     };
+  }
+
+  /** Backend-42: `ids` without anyone who has a block with the caller (typing events). */
+  async withoutBlocks(ids: string[]): Promise<string[]> {
+    if (ids.length === 0) return ids;
+    const blocks = await this.db.tx((tx) => this.blocks(tx, ids));
+    return ids.filter((id) => !blocks.has(id));
   }
 
   /** The people in a chat right now, for routing events (Backend-37). */
@@ -493,7 +563,9 @@ export class ChatsService {
     return result.rows[0];
   }
 
-  private async presentChat(r: ChatRow, people: Map<string, Person>) {
+  private async presentChat(r: ChatRow, people: Map<string, Person>, blocks: Blocks = new Map()) {
+    // Backend-42: a direct chat with someone who blocked me shows no photo.
+    const avatarKey = r.kind === 'direct' && r.other_user_id && blocks.get(r.other_user_id)?.byThem ? null : r.avatar_key;
     const me = ActorContext.userId();
     const nameOf: NameOf = (id, subject) =>
       id && id === me
@@ -504,7 +576,7 @@ export class ChatsService {
       id: r.id,
       kind: r.kind,
       title: r.kind === 'group' ? r.title : r.other_deleted ? 'Deleted user' : r.other_name,
-      avatarUrl: r.avatar_key ? await this.sign(r.avatar_key) : null,
+      avatarUrl: avatarKey ? await this.sign(avatarKey) : null,
       otherUserId: r.other_user_id,
       role: r.my_role,
       /** A group the caller left or was removed from: read-only, nothing new arrives. */
@@ -600,21 +672,35 @@ export class ChatsService {
       id: string; name: string; username: string; avatar_key: string | null;
       last_seen_at: Date | string | null; deleted: boolean;
     }>(sql`SELECT * FROM app_chat_people(${uuidArray(ids)}::uuid[])`);
+    const blocks = await this.blocks(tx, result.rows.map((p) => p.id));
     for (const p of result.rows) {
+      const hidden = Boolean(blocks.get(p.id)?.byThem);
       map.set(p.id, {
         id: p.id,
         name: p.deleted ? 'Deleted user' : p.name,
         username: p.deleted ? null : p.username,
-        avatarUrl: !p.deleted && p.avatar_key ? await this.sign(p.avatar_key) : null,
-        lastSeenAt: iso(p.last_seen_at),
+        avatarUrl: !p.deleted && !hidden && p.avatar_key ? await this.sign(p.avatar_key) : null,
+        lastSeenAt: hidden ? null : iso(p.last_seen_at),
         deleted: p.deleted,
+        hidden,
       });
     }
     return map;
   }
 
+  private async blocks(tx: Tx, ids: string[]): Promise<Blocks> {
+    const map: Blocks = new Map();
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return map;
+    const result = await tx.execute<{ user_id: string; by_me: boolean; by_them: boolean }>(
+      sql`SELECT * FROM app_chat_blocks(${uuidArray(unique)}::uuid[])`,
+    );
+    for (const b of result.rows) map.set(b.user_id, { byMe: b.by_me, byThem: b.by_them });
+    return map;
+  }
+
   private unknown(id: string): Person {
-    return { id, name: null, username: null, avatarUrl: null, lastSeenAt: null, deleted: false };
+    return { id, name: null, username: null, avatarUrl: null, lastSeenAt: null, deleted: false, hidden: false };
   }
 
   private muteState(until: Date | string | null) {

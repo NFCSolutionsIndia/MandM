@@ -1,0 +1,23 @@
+$kind: http-request
+name: "POST /users/{id}/report"
+description: "reason: spam | harassment | inappropriate | other; note up to 500 characters; block: true also blocks. The last 5 messages they sent you in your direct chat are attached. 201 { id, blocked }. 20 reports an hour at most (429). Yourself: 400; unknown: 404."
+url: "{{baseUrl}}/api/v1/users/{{userId}}/report"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "reason": "spam",
+      "note": "Sends ads every day",
+      "block": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+    language: text/javascript
+examples: ./.resources/POST -users-{id}-report.resources/examples
+order: 4000
