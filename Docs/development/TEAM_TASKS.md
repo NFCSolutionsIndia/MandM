@@ -1801,7 +1801,7 @@ All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Perak
 | **UserStory-05** Recipient who has the app sees capsules sent to them        | Recipient     | Backend-30, Backend-31             | Mobile-14, Mobile-15, Mobile-16 | D-16                   |
 | **UserStory-06** Capsule cover photo on Home and Calendar                    | Sender        | Backend-32                         | Mobile-17                       | —                      |
 | **UserStory-07** Add a person's photo straight from the camera or gallery    | Sender        | Backend-33                         | Mobile-18                       | —                      |
-| **UserStory-12** Media Hub: every photo and video from my memories, by date  | Everyone      | Backend-34, Backend-35             | Mobile-19, Mobile-20            | D-17 (default applies) |
+| **UserStory-12** Media Hub: every photo and video from my memories, by date  | Everyone      | Backend-34, Backend-35             | Mobile-19, Mobile-20, Mobile-33 | D-17 (default applies) |
 | **UserStory-13** Chats: message family like on WhatsApp                      | Everyone      | Backend-36, Backend-37, Backend-38 | Mobile-21, Mobile-22, Mobile-23 | D-18                   |
 | **UserStory-14** Find people by username and chat requests          | Everyone      | Backend-39                         | Mobile-24                       | —                      |
 | **UserStory-15** Edit my profile: name, photo, time zone, language       | Everyone      | Backend-40                         | Mobile-25                       | —                      |
@@ -1869,13 +1869,14 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-28  | UserStory-17 | Attach sheet (8 tiles) + documents and audio            | —       | Normal   |    12:00 | todo       | Backend-43 contract                   |
 | Mobile-29  | UserStory-17 | Share contact, location, memory                         | —       | Normal   |    14:00 | todo       | Backend-43 contract, Maps API key     |
 | Mobile-30  | UserStory-18 | Swipe to reply, jump to quote, multi-select delete, clear/delete chat | — | Normal |    12:00 | todo       | Backend-44 contract                   |
-| Mobile-31  | UserStory-19 | Status row + full-screen viewer                         | —       | Normal   |    16:00 | ⛔ blocked | D-20, Backend-45/46 contracts         |
-| Mobile-32  | UserStory-19 | Post status, privacy, viewers list                      | —       | Normal   |    16:00 | ⛔ blocked | D-20, Mobile-31                       |
+| Mobile-31  | UserStory-19 | Status row + full-screen viewer                         | —       | Normal   |    16:00 | todo       | Backend-46 for views, reply, live     |
+| Mobile-32  | UserStory-19 | Post status, privacy, viewers list                      | —       | Normal   |    16:00 | todo       | Mobile-31; Backend-46 for viewers     |
+| Mobile-33  | UserStory-12 | Multiple photos/videos in one capsule memory            | —       | Normal   |    08:00 | todo       | Existing backend memory upload contract; no backend change |
 | Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
 **Backend total:** 318:00 across 30 tasks: new work (Backend-22 to Backend-46, all on Akshara) 260:00, carried over from #2611.02 58:00.
-**Mobile total:** 250:00 across 22 tasks: new work (Mobile-12 to Mobile-32) 238:00, carried over Mobile-02 12:00.
-**Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided. Chats additions (2026-12-16): Backend-41, Backend-43 and Backend-44 can start now; Backend-42 waits for D-22 and the Status tasks for D-20.
+**Mobile total:** 258:00 across 23 tasks: new work (Mobile-12 to Mobile-33) 246:00, carried over Mobile-02 12:00.
+**Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written, and Mobile-33 can start against the existing memory upload contract. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided. Chats additions (2026-12-16): Backend-41, Backend-43 and Backend-44 can start now; Backend-42 waits for D-22 and the Status tasks for D-20.
 
 ---
 
@@ -5305,7 +5306,16 @@ Acceptance criteria
 **Additional Information**
 
 ```text
-Depends on: Backend-45 and Backend-46 contracts, Mobile-21, Mobile-22 (WebSocket). Decision D-20.
+Can start now on Backend-45 (built, Postman folder "1o · Mobile API — Status (Backend-45)"):
+row, viewer, mute / unmute, "See all" with Muted. GET /statuses/feed → { mine, recent, muted };
+GET /statuses/users/{id} (404 = nothing for me); PUT / DELETE /statuses/mutes/{userId}.
+Item: id, kind photo|video|text, url, thumbnailUrl, width, height, durationSeconds, text, background,
+font, caption, createdAt, expiresAt. Backgrounds teal green blue navy purple plum pink red orange
+amber brown charcoal; fonts sans serif mono script bold (the app maps each token to a colour / face).
+Drop an item locally at expiresAt. Until Backend-46: viewed / allViewed are always false, so keep
+what I have seen on the device for the grey ring and switch to the server values later.
+Waits for Backend-46: POST /statuses/{id}/views, reply, status.* WebSocket events (steps 4, 5, 7).
+Depends on: Backend-45 (built), Backend-46, Mobile-21, Mobile-22 (WebSocket). Decision D-20 (defaults).
 [UserStory-19]
 ```
 
@@ -5361,13 +5371,73 @@ Acceptance criteria
 **Additional Information**
 
 ```text
-Depends on: Backend-45 and Backend-46 contracts, Mobile-31. Decision D-20.
+Can start now on Backend-45 (built): post, privacy, My status list with delete.
+Upload: POST /uploads { purpose: "status", kind: image | video } (photo 16 MB; video 64 MB), then
+complete with durationMs for a video (over 30000 or missing → 422; trim first). POST /statuses
+{ clientId, kind photo|video|text, mediaId | text, background, font, caption } → 201; same clientId
+again returns the same update (safe to retry); 422 per field; 429 code status_limit (30 in 24 h:
+"You've posted a lot today. Try again later."). DELETE /statuses/{id} → 204.
+GET / PUT /statuses/privacy { mode contacts|except|only, userIds } — userIds must be my contacts
+(pick from GET /chats/contacts; 422 otherwise), at most 500.
+Waits for Backend-46: view counts and the viewers list (step 6); viewCount reads 0 until then.
+Depends on: Backend-45 (built), Backend-46 (viewers), Mobile-31. Decision D-20 (defaults).
 [UserStory-19]
 ```
 
 ---
 
-#### Mobile work for the carried-over stories
+#### Mobile-33 · Add multiple photos or videos to one capsule memory
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| [Mobile-33] Capsule memories: add up to 10 photos or videos to one memory | — | Normal | 08:00 | mobile,capsule,memory,media |
+
+**Description**
+
+Story: UserStory-12. In the capsule draft's Memories section, let one memory contain multiple
+photos and videos under the same title and message.
+
+1. Replace the single-file picker with the system multi-photo/video picker. Allow up to 10 files
+   per memory, including a mix of photos and videos. Show removable previews and the selected count.
+2. Keep one title, message and date for the memory. Validate each selected file with the existing
+   supported type and size rules; report the problem against that file.
+3. Queue one memory record with a stable memory clientId and one upload clientId per file. Create
+   that memory once, upload every file against its memoryId, then attach the memory to the capsule
+   once all selected files have completed. Persist each file's upload stage so offline work, app
+   restarts, retries and partial failures resume without creating duplicate memories or assets.
+4. Show aggregate and per-file progress. Let the user retry failed files or remove the pending
+   memory. Keep the existing single-file flow working as a one-item selection.
+5. Display every attached asset in the capsule memory row and let the existing viewer navigate
+   through the photos and videos. Preserve cover selection for any eligible image/video.
+
+Acceptance criteria
+- Adding 2 photos and 1 video creates one memory with the shared title/message and three assets.
+- Retrying after network loss resumes the same memory and assets without duplicates.
+- A failed file can be retried independently; completed files are not uploaded again.
+- The pending and attached UI shows all selected/attached media, with individual removal before Add.
+- Existing one-file memories and single-file creation continue to work.
+
+**Steps To Reproduce**
+
+1. Create a draft capsule and choose Add memory.
+2. Enter one title and message, select two photos and one video, then Add.
+3. Confirm the capsule shows one memory with three media items; open it and navigate all three.
+4. Repeat with network disabled during an upload, restore network, and retry; verify one memory and
+   one copy of each asset are attached.
+5. Add a single photo using the same flow and confirm it still works.
+
+**Additional Information**
+
+Backend task: none. The existing backend schema allows a memory to have multiple media_assets
+(the media_assets.memory_id foreign key is not unique), upload start accepts the existing memoryId
+for each individual asset, and capsule reads return the memory's media list. The current Android
+UploadQueue creates a memory per selected file; Mobile-33 changes the local outbox/pipeline to
+create one memory and upload several assets to it. No endpoint, schema or migration change is
+needed. Depends on the existing memory upload and capsule APIs.
+[UserStory-12]
+
+---
+
 
 | Story                             | Mobile task                         | Note                                                                             |
 | --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------- |
@@ -5497,3 +5567,4 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-16 | **Backend-43 built: document, audio, contact, location and memory messages** (D-21 defaults), migration `0042_chat_kinds` (slot 16). Documents and audio up to 100 MB (office, PDF, text, CSV, ZIP, photos as file; programs and scripts 422); file name kept and used for the download. Contact cards (a MandM user filled in live with the reader's relation, or a phone-book card as given), locations, and shared memories readable read-only through the message (`GET /messages/{id}/memory`, 404 outside the chat, 410 once gone). Previews and push: 📄 / 🎵 / 👤 / 📍 Location / ✨. The Docs tab and `counts.docs` (Backend-41) now fill in. Send validation is 422. e2e 669/669, unit 134/134. Status rows for Backend-41 and Backend-42 set back to in review (built in 0040 / 0041). |
 | 2026-12-16 | **Backend-44 built: richer reply quotes, reply privately, delete up to 100, clear chat, delete chat**, migration `0043_chat_clear_reply` (slot 16a). Every replyTo now has senderId, text (200), thumbnailUrl, fileName, deleted and, for a private reply, the group's chatId (kept as a copy in `messages.reply_snapshot`). `POST /messages/delete` (for everyone is all or nothing, one `message.deleted` per chat with `messageIds`); `deletedByMe` on every message. `POST /chats/{id}/clear` and `DELETE /chats/{id}?for=me` (groups: leave first, 409 `must_leave_first`) for me only: the reading window starts at the clear, so messages, search, media, unread and push badge all agree. e2e 688/688, unit 137/137. |
 | 2026-12-16 | **Backend-45 built: Status — post photo, video and text updates, feed, privacy, mute, 24-hour expiry**, migration `0044_statuses` (slot 17, Backend-45 part), on the D-20 defaults. `POST /uploads` purpose `status` (photo 16 MB, video 64 MB and 30 s); `POST /statuses` (idempotent on clientId, 30 per 24 h, audience fixed at post time), `GET /statuses/feed` (mine, recent, muted), `GET /statuses/users/{id}`, `DELETE /statuses/{id}`, `GET`/`PUT /statuses/privacy` (contacts / except / only, up to 500 of my contacts), `PUT`/`DELETE /statuses/mutes/{userId}`. RLS shows an update only to its author or its audience while live and unblocked; files follow it. Worker `status_cleanup` every 15 minutes removes files at expiry (and never-posted uploads after 24 h) and rows 30 days later. Status files stay out of the Media Hub, timeline and search. e2e 706/706, unit 145/145. |
+| 2026-12-17 | **Mobile-31 and Mobile-32 unblocked for their Backend-45 parts.** Status row, viewer, mute, posting photo / video / text, Status privacy and My status with delete can be built now against Backend-45 (Postman folder 1o); views, viewers list, replies and live `status.*` events wait for Backend-46. Cards list the background and font tokens and the error codes. |
