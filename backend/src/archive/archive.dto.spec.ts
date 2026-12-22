@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { startUploadSchema } from './archive.dto.js';
+import { chatE2eeTooBig, startUploadSchema } from './archive.dto.js';
 
 const base = {
   filename: 'a.jpg',
@@ -41,5 +41,29 @@ describe('startUploadSchema (BE-33)', () => {
     const vaultId = '33333333-3333-4333-8333-333333333333';
     expect(fields({ ...base, purpose: 'avatar', vaultId })).toEqual([]);
     expect(fields({ ...base, memoryId, vaultId })).toEqual(['vaultId']);
+  });
+});
+
+describe('startUploadSchema, purpose chat_e2ee (Backend-53)', () => {
+  const chatId = '44444444-4444-4444-8444-444444444444';
+  const MB = 1024 * 1024;
+  const e2ee = { ...base, purpose: 'chat_e2ee', chatId, filename: 'encrypted', contentType: 'application/octet-stream' };
+
+  it('takes ciphertext of any chat kind, with the chat', () => {
+    for (const kind of ['image', 'video', 'audio', 'document']) expect(fields({ ...e2ee, kind })).toEqual([]);
+    expect(fields({ ...e2ee, chatId: undefined })).toEqual(['chatId']);
+  });
+
+  it('is application/octet-stream only, and never names a memory or vault', () => {
+    expect(fields({ ...e2ee, contentType: 'image/jpeg' })).toEqual(['contentType']);
+    expect(fields({ ...e2ee, memoryId })).toEqual(['memoryId']);
+  });
+
+  it('keeps the D-21 sizes per kind', () => {
+    expect(chatE2eeTooBig('image', 16 * MB)).toBeNull();
+    expect(chatE2eeTooBig('image', 16 * MB + 1)).toBe('a photo may not exceed 16 MB');
+    expect(chatE2eeTooBig('document', 100 * MB)).toBeNull();
+    expect(chatE2eeTooBig('document', 101 * MB)).toBe('a document may not exceed 100 MB');
+    expect(fields({ ...e2ee, kind: 'video', bytes: 101 * MB })).toEqual(['bytes']);
   });
 });

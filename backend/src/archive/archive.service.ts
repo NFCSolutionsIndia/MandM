@@ -16,6 +16,7 @@ import { StorageService } from '../storage/storage.service.js';
 import {
   avatarMimeAllowed,
   chatMimeAllowed,
+  isOctetStream,
   STATUS_UPLOAD,
   statusMimeAllowed,
   type CreateMemoryDto,
@@ -25,15 +26,16 @@ import {
 /** What the app measured on the device, sent with `complete` (chat files, Backend-38). */
 export type ClientMeasurements = { width?: number; height?: number; durationMs?: number };
 
-type UploadPurpose = 'memory' | 'avatar' | 'chat' | 'status';
+type UploadPurpose = 'memory' | 'avatar' | 'chat' | 'chat_e2ee' | 'status';
 
 const purposeOf = (s: {
   intended_chat_id: string | null;
   intended_avatar_vault_id: string | null;
   intended_status_vault_id: string | null;
+  encrypted: boolean;
 }): UploadPurpose =>
   s.intended_chat_id !== null
-    ? 'chat'
+    ? (s.encrypted ? 'chat_e2ee' : 'chat')
     : s.intended_avatar_vault_id !== null
       ? 'avatar'
       : s.intended_status_vault_id !== null ? 'status' : 'memory';
@@ -175,9 +177,10 @@ export class ArchiveService {
         intended_status_vault_id: string | null;
         storage_upload_id: string | null;
         status: string;
+        encrypted: boolean;
       }>(sql`
         SELECT id, intended_memory_id, intended_avatar_vault_id, intended_chat_id,
-               intended_status_vault_id, storage_upload_id, status
+               intended_status_vault_id, storage_upload_id, status, encrypted
           FROM upload_sessions
          WHERE user_id = ${actor} AND client_id = ${body.clientId}
       `);
@@ -214,13 +217,15 @@ export class ArchiveService {
        */
       let vaultId: string;
       let memoryId: string | null = null;
+      // A chat file, in clear (Backend-38) or encrypted on the phone (Backend-53).
+      const isChat = body.purpose === 'chat' || body.purpose === 'chat_e2ee';
 
       if (body.purpose === 'avatar') {
         vaultId = await this.avatarVault(tx, body.vaultId);
       } else if (body.purpose === 'status') {
         // A Status file (Backend-45): the caller's own vault, as an avatar.
         vaultId = await this.avatarVault(tx);
-      } else if (body.purpose === 'chat') {
+      } else if (isChat) {
         // A chat file (Backend-38): only a current member may send one. It is
         // stored in the sender's own vault, which decides placement and quota.
         await this.assertChatMember(tx, body.chatId!);
@@ -245,13 +250,15 @@ export class ArchiveService {
             await tx.execute<{ id: string }>(sql`
               INSERT INTO upload_sessions
                 (id, user_id, client_id, intended_memory_id, intended_avatar_vault_id,
-                 intended_chat_id, intended_status_vault_id, filename, bytes_total, status, expires_at)
+                 intended_chat_id, intended_status_vault_id, filename, bytes_total, status, expires_at,
+                 encrypted)
               VALUES (uuid_generate_v7(), ${actor}, ${body.clientId},
                       ${memoryId}, ${body.purpose === 'avatar' ? vaultId : null},
-                      ${body.purpose === 'chat' ? body.chatId! : null},
+                      ${isChat ? body.chatId! : null},
                       ${body.purpose === 'status' ? vaultId : null},
                       ${body.filename}, ${body.bytes},
-                      'pending', now() + interval '24 hours')
+                      'pending', now() + interval '24 hours',
+                      ${body.purpose === 'chat_e2ee'})
               RETURNING id
             `)
           ).rows[0];
@@ -282,7 +289,7 @@ export class ArchiveService {
         priorKey ??
         (memoryId
           ? this.storage.key({ vaultId, memoryId, assetId, variant: 'original' })
-          : body.purpose === 'chat'
+          : isChat
             ? this.storage.chatKey({ vaultId, chatId: body.chatId!, assetId, variant: 'original' })
             : body.purpose === 'status'
               ? this.storage.statusKey({ vaultId, userId: actor!, assetId, variant: 'original' })
@@ -343,9 +350,10 @@ export class ArchiveService {
         bytes_total: string;
         status: string;
         filename: string;
+        encrypted: boolean;
       }>(sql`
         SELECT id, intended_memory_id, intended_avatar_vault_id, intended_chat_id,
-               intended_status_vault_id, storage_upload_id, bytes_total, status, filename
+               intended_status_vault_id, storage_upload_id, bytes_total, status, filename, encrypted
           FROM upload_sessions
          WHERE id = ${uploadId} AND user_id = ${actor}
       `),
@@ -363,6 +371,7 @@ export class ArchiveService {
     const isAvatar = s.intended_avatar_vault_id !== null;
     const isChat = s.intended_chat_id !== null;
     const isStatus = s.intended_status_vault_id !== null;
+    const isEncrypted = isChat && s.encrypted;
 
     if (s.status === 'completed') {
       // Idempotent: the client retried a confirmation it had already made.
@@ -424,7 +433,17 @@ export class ArchiveService {
      * note's 15 minutes is checked when it is sent as one, since an audio
      * file may be longer.
      */
-    if (isChat && (!['image', 'video', 'audio', 'document'].includes(kind) || !chatMimeAllowed(kind, mime))) {
+    /**
+     * An encrypted chat file (Backend-53): the store must hold octet-stream, as
+     * signed at start. Its real type is inside the ciphertext, for the phone.
+     */
+    if (isEncrypted && (!['image', 'video', 'audio', 'document'].includes(kind) || !isOctetStream(mime))) {
+      throw new BadRequestException({
+        message: 'Validation failed',
+        errors: [{ field: 'contentType', message: 'an encrypted file is application/octet-stream' }],
+      });
+    }
+    if (isChat && !isEncrypted && (!['image', 'video', 'audio', 'document'].includes(kind) || !chatMimeAllowed(kind, mime))) {
       throw new BadRequestException({
         message: 'Validation failed',
         errors: [{ field: 'contentType', message: `is not a ${kind} type a chat accepts` }],
@@ -477,6 +496,20 @@ export class ArchiveService {
                     ${s.intended_status_vault_id}, ${actor}, ${kind}, ${mime}, ${object.bytes},
                     ${measured.width ?? null}, ${measured.height ?? null}, ${measured.durationMs ?? null},
                     ${s.storage_upload_id}, ${checksum}, 'pending')
+            RETURNING id
+          `)
+        : isEncrypted
+        ? await tx.execute<{ id: string }>(sql`
+            -- An encrypted chat file (Backend-53): a chat file in every rule
+            -- (read, expiry, quota), but only ciphertext: no name, no size on
+            -- screen, never a thumbnail or transcode (ck_media_encrypted).
+            INSERT INTO media_assets
+              (id, memory_id, purpose, conversation_id, vault_id, owner_id, kind, mime, bytes,
+               storage_key, checksum_sha256, transcode_status, encrypted)
+            VALUES (${this.storage.assetIdFromKey(s.storage_upload_id!)}::uuid, NULL, 'chat',
+                    ${s.intended_chat_id}, ${s.storage_upload_id!.split('/')[1]}::uuid, ${actor},
+                    ${kind}, 'application/octet-stream', ${object.bytes},
+                    ${s.storage_upload_id}, ${checksum}, 'skipped', true)
             RETURNING id
           `)
         : isChat
@@ -580,8 +613,8 @@ export class ArchiveService {
   /** A short-lived URL for one asset. */
   async mediaUrl(assetId: string) {
     const asset = await this.db.tx((tx) =>
-      tx.execute<{ storage_key: string; mime: string; bytes: string; file_name: string | null }>(sql`
-        SELECT storage_key, mime, bytes, file_name FROM media_assets
+      tx.execute<{ storage_key: string; mime: string; bytes: string; file_name: string | null; encrypted: boolean }>(sql`
+        SELECT storage_key, mime, bytes, file_name, encrypted FROM media_assets
          WHERE id = ${assetId} AND deleted_at IS NULL
       `),
     );
@@ -601,6 +634,8 @@ export class ArchiveService {
       mime: a.mime,
       bytes: Number(a.bytes),
       fileName: a.file_name,
+      // Backend-53: ciphertext; the key and hash are in the encrypted message.
+      encrypted: a.encrypted,
       expiresInSeconds: signed.expiresInSeconds,
     };
   }

@@ -154,6 +154,26 @@ export function isExecutableUpload(filename: unknown, contentType: unknown): boo
   return EXECUTABLE_EXTENSIONS.has(ext) || EXECUTABLE_MIMES.has(mime);
 }
 
+/**
+ * An end-to-end encrypted chat file (Backend-53, D-24): AES-256-CTR ciphertext
+ * whose key and hash travel inside the encrypted message, so the server sees
+ * only `application/octet-stream` and the kind. The D-21 sizes per kind still
+ * apply (CTR adds no bytes); the type check moves to the phone.
+ */
+export const CHAT_E2EE_CONTENT_TYPE = 'application/octet-stream';
+
+export function isOctetStream(contentType: unknown): boolean {
+  return typeof contentType === 'string' && contentType.split(';')[0].trim().toLowerCase() === CHAT_E2EE_CONTENT_TYPE;
+}
+
+/** The D-21 limit an encrypted chat file of this kind is over, or null. */
+export function chatE2eeTooBig(kind: unknown, bytes: unknown): string | null {
+  const rule = CHAT_UPLOAD[kind as 'image' | 'video' | 'audio' | 'document'];
+  const n = Number(bytes);
+  if (!rule || !('maxBytes' in rule) || !Number.isFinite(n)) return null;
+  return n > rule.maxBytes ? rule.label : null;
+}
+
 export function chatMimeAllowed(kind: string, contentType: string): boolean {
   const rule = CHAT_UPLOAD[kind as 'image' | 'video' | 'audio' | 'document'];
   if (!rule || !('mimes' in rule)) return false;
@@ -166,9 +186,9 @@ const startUploadFields = z.object({
    * `memory` (the default, as before BE-33): a file in `memoryId`.
    * `avatar`: a person's photo, in no memory. Image only, at most 10 MB.
    */
-  purpose: z.enum(['memory', 'avatar', 'chat', 'status']).default('memory'),
+  purpose: z.enum(['memory', 'avatar', 'chat', 'chat_e2ee', 'status']).default('memory'),
 
-  /** `chat` only (Backend-38): the chat the file will be sent in. */
+  /** `chat` and `chat_e2ee` only (Backend-38, Backend-53): the chat the file will be sent in. */
   chatId: z.string().uuid().optional(),
 
   /** Required for `memory`; must be absent for `avatar`. */
@@ -201,10 +221,11 @@ const startUploadFields = z.object({
 });
 
 export const startUploadSchema = startUploadFields.superRefine((v, ctx) => {
-  if (v.purpose !== 'chat' && v.chatId) {
+  const isChat = v.purpose === 'chat' || v.purpose === 'chat_e2ee';
+  if (!isChat && v.chatId) {
     ctx.addIssue({ code: 'custom', path: ['chatId'], message: 'is for chat uploads only' });
   }
-  if (v.purpose !== 'chat' && v.kind === 'document') {
+  if (!isChat && v.kind === 'document') {
     ctx.addIssue({ code: 'custom', path: ['kind'], message: 'a document can only be sent in a chat' });
   }
 
@@ -225,6 +246,28 @@ export const startUploadSchema = startUploadFields.superRefine((v, ctx) => {
     if (v.bytes > STATUS_UPLOAD[v.kind].maxBytes) {
       ctx.addIssue({ code: 'custom', path: ['bytes'], message: STATUS_UPLOAD[v.kind].label });
     }
+    return;
+  }
+
+  /**
+   * An encrypted chat file (Backend-53): any kind, only octet-stream. The size
+   * is checked before this (422, `ChatUploadRulesPipe`), and again here.
+   */
+  if (v.purpose === 'chat_e2ee') {
+    if (!v.chatId) {
+      ctx.addIssue({ code: 'custom', path: ['chatId'], message: 'is required for a chat upload' });
+    }
+    if (v.memoryId) {
+      ctx.addIssue({ code: 'custom', path: ['memoryId'], message: 'a chat file belongs to no memory' });
+    }
+    if (v.vaultId) {
+      ctx.addIssue({ code: 'custom', path: ['vaultId'], message: 'is for avatar uploads only' });
+    }
+    if (!isOctetStream(v.contentType)) {
+      ctx.addIssue({ code: 'custom', path: ['contentType'], message: 'an encrypted file is application/octet-stream' });
+    }
+    const tooBig = chatE2eeTooBig(v.kind, v.bytes);
+    if (tooBig) ctx.addIssue({ code: 'custom', path: ['bytes'], message: tooBig });
     return;
   }
 

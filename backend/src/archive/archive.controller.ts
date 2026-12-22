@@ -18,6 +18,7 @@ import { MEDIA_KIND } from '../shared/enums.js';
 import {
   createMemorySchema,
   listMemoriesSchema,
+  chatE2eeTooBig,
   isExecutableUpload,
   startUploadSchema,
   mediaHubQuerySchema,
@@ -35,14 +36,26 @@ import { MediaHubService } from './media-hub.service.js';
  * A program or script is refused before anything else is checked (Backend-43):
  * 422, not the 400 of an ordinary bad field, so the app can say "this type of
  * file can't be sent" rather than "something is wrong".
+ *
+ * An encrypted chat file (Backend-53) is not looked at: its type is checked on
+ * the phone, which alone can read it. Over its D-21 size it is 422 here.
  */
-class RefuseExecutablesPipe implements PipeTransform {
+class ChatUploadRulesPipe implements PipeTransform {
   transform(value: unknown) {
-    const v = (value ?? {}) as { purpose?: unknown; filename?: unknown; contentType?: unknown };
+    const v = (value ?? {}) as {
+      purpose?: unknown; filename?: unknown; contentType?: unknown; kind?: unknown; bytes?: unknown;
+    };
     if (v.purpose === 'chat' && isExecutableUpload(v.filename, v.contentType)) {
       throw new UnprocessableEntityException({
         message: 'Validation failed',
         errors: [{ field: 'filename', message: 'programs and scripts cannot be sent in a chat' }],
+      });
+    }
+    const tooBig = v.purpose === 'chat_e2ee' ? chatE2eeTooBig(v.kind, v.bytes) : null;
+    if (tooBig) {
+      throw new UnprocessableEntityException({
+        message: 'Validation failed',
+        errors: [{ field: 'bytes', message: tooBig }],
       });
     }
     return value;
@@ -114,7 +127,7 @@ export class ArchiveController {
   @Post('uploads')
   @HttpCode(HttpStatus.CREATED)
   async startUpload(
-    @Body(new RefuseExecutablesPipe(), new ZodValidationPipe(startUploadSchema)) body: StartUploadDto,
+    @Body(new ChatUploadRulesPipe(), new ZodValidationPipe(startUploadSchema)) body: StartUploadDto,
   ) {
     return this.archive.startUpload(body);
   }

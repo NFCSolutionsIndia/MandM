@@ -1,0 +1,28 @@
+$kind: http-request
+name: "POST /uploads (chat_e2ee)"
+description: "Start an upload of a file encrypted on the phone (AES-256-CTR; the key, iv and SHA-256 go inside the encrypted message, Backend-52). contentType must be application/octet-stream (else 400); kind is image | video | audio | document and is all the server knows of it. Sizes as D-21: a photo up to 16 MB, video, audio and documents up to 100 MB; over that 422. filename is not stored: send a neutral one such as \"encrypted\" and put the real name in the encrypted message. No type check (the phone does it), no thumbnail, no transcode. The encrypted thumbnail is a second small chat_e2ee upload (kind image); the message names both. Only a current member of chatId (else 404). Then PUT the ciphertext to url with the headers given, and POST /uploads/{uploadId}/complete. The same clientId resumes; used for a clear chat upload, 409."
+url: "{{baseUrl}}/api/v1/uploads"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "purpose": "chat_e2ee",
+      "chatId": "{{chatId}}",
+      "clientId": "{{$guid}}",
+      "filename": "encrypted",
+      "contentType": "application/octet-stream",
+      "bytes": 482129,
+      "kind": "image"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201', () => pm.response.to.have.status(201));
+      pm.collectionVariables.set('uploadId', pm.response.json().uploadId);
+    language: text/javascript
+examples: ./.resources/POST -uploads (chat_e2ee).resources/examples
+order: 1000

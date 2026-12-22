@@ -1,0 +1,23 @@
+$kind: http-request
+name: "POST /uploads/{id}/complete (chat_e2ee)"
+description: "Finish an encrypted upload. The store must hold application/octet-stream (400 otherwise). Width, height and duration are not stored for an encrypted file: they go in the encrypted message. The size counts against your storage as for any chat file. The file is readable by you, and later by whoever can read the encrypted message it is sent in (Backend-52); it cannot be sent in a message in clear (422 mediaId)."
+url: "{{baseUrl}}/api/v1/uploads/{{uploadId}}/complete"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "kind": "image",
+      "contentType": "application/octet-stream"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.collectionVariables.set('assetId', pm.response.json().assetId);
+    language: text/javascript
+examples: ./.resources/POST -uploads-{id}-complete (chat_e2ee).resources/examples
+order: 2000

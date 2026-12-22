@@ -368,6 +368,18 @@ export const mediaAssets = pgTable(
       { onDelete: 'cascade' },
     ),
 
+    /**
+     * End-to-end encrypted on the phone (Backend-53, D-24): `POST /uploads`
+     * purpose `chat_e2ee`. Always a chat file (`purpose = 'chat'`), so who may
+     * read it, expiry, clear chat and the quota are the chat rules unchanged.
+     * The bytes are AES-256-CTR ciphertext whose key and hash travel inside the
+     * encrypted message: `mime` is application/octet-stream, the real name is
+     * not stored, and no thumbnail, poster or transcode is ever made from it
+     * (`ck_media_encrypted`); the phone uploads an encrypted thumbnail as a
+     * second file.
+     */
+    encrypted: boolean('encrypted').notNull().default(false),
+
     createdAt: createdAt(),
     deletedAt: utcTimestamp('deleted_at'),
   },
@@ -410,6 +422,19 @@ export const mediaAssets = pgTable(
            AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)
        OR (${t.purpose} = 'status' AND ${t.conversationId} IS NULL
            AND ${t.memoryId} IS NULL AND ${t.replyRecipientId} IS NULL)`,
+    ),
+
+    /**
+     * An encrypted file (Backend-53) is a chat file the server cannot open:
+     * never a thumbnail, preview, poster, blurhash or transcode of it.
+     */
+    check(
+      'ck_media_encrypted',
+      sql`NOT ${t.encrypted}
+       OR (${t.purpose} = 'chat' AND ${t.mime} = 'application/octet-stream'
+           AND ${t.transcodeStatus} = 'skipped' AND ${t.fileName} IS NULL
+           AND ${t.thumbKey} IS NULL AND ${t.previewKey} IS NULL AND ${t.posterKey} IS NULL
+           AND ${t.blurhash} IS NULL)`,
     ),
   ],
 ).enableRLS();
@@ -498,6 +523,9 @@ export const uploadSessions = pgTable(
 
     status: enumColumn('status', UPLOAD_STATUS).notNull().default('pending'),
 
+    /** `purpose: chat_e2ee` (Backend-53): a chat upload of encrypted bytes. */
+    encrypted: boolean('encrypted').notNull().default(false),
+
     /**
      * Abandoned uploads cost money until they are aborted.
      *
@@ -521,6 +549,7 @@ export const uploadSessions = pgTable(
       'ck_upload_bytes',
       sql`${t.bytesTotal} >= 0 AND ${t.bytesReceived} >= 0 AND ${t.bytesReceived} <= ${t.bytesTotal}`,
     ),
+    check('ck_upload_encrypted', sql`NOT ${t.encrypted} OR ${t.intendedChatId} IS NOT NULL`),
   ],
 ).enableRLS();
 

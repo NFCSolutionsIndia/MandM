@@ -1,4 +1,4 @@
-# E2EE key formats (Backend-51, D-24)
+# E2EE key and file formats (Backend-51, Backend-53, D-24)
 
 The contract between the phones and the key directory (`/api/v1/e2ee/...`). The server checks every signature on upload, and the phone checks them again on every claim.
 
@@ -69,3 +69,29 @@ Someone you may message (D-19: family, connected, a direct chat) or someone you 
 | 404 | `GET /e2ee/keys/{userId}` for someone you may not message |
 | 409 `device_mismatch` | One-time keys for a deviceId that isn't your current device (a new phone replaced it), or before `PUT /e2ee/keys` |
 | 409 `key_id_taken` | A keyId already used for a different key. Re-sending the same key is fine, and ignored. |
+
+## Encrypted files (Backend-53)
+
+A chat photo, video, voice note or document is encrypted on the phone before upload. The file's own key never reaches the server.
+
+1. Make a random 32-byte key and a 16-byte iv. Encrypt the file with **AES-256-CTR**. CTR adds no bytes, so the D-21 sizes apply to the ciphertext as they did to the file.
+2. `POST /uploads { purpose: "chat_e2ee", chatId, kind, contentType: "application/octet-stream", bytes, filename: "encrypted", clientId }`. Then PUT the ciphertext to `url` and call `POST /uploads/{uploadId}/complete { kind, contentType: "application/octet-stream" }`.
+   - `kind` (`image` | `video` | `audio` | `document`) is the only thing the server learns about the file.
+   - The server does not store the filename. Put the real name, type, size, width, height and duration in the encrypted message.
+3. For a photo or video, upload a small encrypted thumbnail the same way, as a second `chat_e2ee` upload of kind `image`, with its own key.
+4. The encrypted message (Backend-52) carries, for the file and the thumbnail: the asset id, key, iv and the SHA-256 of the ciphertext (standard base64), plus the real metadata.
+   - The exact JSON is for Backend-52 / Mobile-40 to fix.
+5. The receiver calls `GET /media/{id}/url`, which returns `encrypted: true` and `mime: application/octet-stream`. They download the ciphertext, **check its SHA-256 before decrypting**, then decrypt with the key and iv.
+
+What the server does with these files:
+
+- It never makes a thumbnail, poster, preview, blurhash or transcode of them. The database refuses one (`ck_media_encrypted`).
+- Every other rule is the chat-file rule unchanged: who may read a file, expiry, clear chat, and storage usage (which counts the encrypted size). Media Hub never lists them.
+- Until Backend-52, an encrypted file cannot be sent in a message in clear: `422 mediaId`.
+
+| Status | When |
+| --- | --- |
+| 400 `contentType` | `contentType` is not `application/octet-stream` at start, or the store holds something else at complete |
+| 404 | Not a current member of `chatId`; or `GET /media/{id}/url` for a file you can't read |
+| 409 | The `clientId` was already used for a different upload (e.g. a clear `chat` upload) |
+| 422 `bytes` | Over D-21: a photo over 16 MB; a video, audio file or document over 100 MB |

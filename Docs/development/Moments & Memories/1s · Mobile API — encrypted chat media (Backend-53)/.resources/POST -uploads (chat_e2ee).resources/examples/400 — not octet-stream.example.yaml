@@ -1,0 +1,37 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/uploads"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "purpose": "chat_e2ee",
+        "chatId": "{{chatId}}",
+        "clientId": "{{$guid}}",
+        "filename": "encrypted",
+        "contentType": "image/jpeg",
+        "bytes": 482129,
+        "kind": "image"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Validation failed",
+        "errors": [
+          {
+            "field": "contentType",
+            "message": "an encrypted file is application/octet-stream"
+          }
+        ]
+      }
+order: 2000

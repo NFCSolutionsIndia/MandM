@@ -1,0 +1,37 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/uploads"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "purpose": "chat_e2ee",
+        "chatId": "{{chatId}}",
+        "clientId": "{{$guid}}",
+        "filename": "encrypted",
+        "contentType": "application/octet-stream",
+        "bytes": 105906176,
+        "kind": "document"
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Validation failed",
+        "errors": [
+          {
+            "field": "bytes",
+            "message": "a document may not exceed 100 MB"
+          }
+        ]
+      }
+order: 3000

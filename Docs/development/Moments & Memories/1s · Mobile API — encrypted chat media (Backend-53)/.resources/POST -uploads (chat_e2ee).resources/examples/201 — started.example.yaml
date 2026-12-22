@@ -1,0 +1,40 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/uploads"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "purpose": "chat_e2ee",
+        "chatId": "{{chatId}}",
+        "clientId": "{{$guid}}",
+        "filename": "encrypted",
+        "contentType": "application/octet-stream",
+        "bytes": 482129,
+        "kind": "image"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "uploadId": "0193a3a0-0000-7000-8000-0000000007a1",
+        "assetId": "0193a3a0-0000-7000-8000-0000000006a1",
+        "storageKey": "vault/0193a1b2-0000-7000-8000-0000000000f1/chat/0193a1b2-0000-7000-8000-0000000000d1/asset/0193a3a0-0000-7000-8000-0000000006a1/original",
+        "url": "https://r2.example/vault/0193a1b2-0000-7000-8000-0000000000f1/chat/0193a1b2-0000-7000-8000-0000000000d1/asset/0193a3a0-0000-7000-8000-0000000006a1/original?X-Amz-Signature=…",
+        "method": "PUT",
+        "headers": {
+          "content-type": "application/octet-stream",
+          "content-length": "482129"
+        },
+        "expiresInSeconds": 86400
+      }
+order: 1000

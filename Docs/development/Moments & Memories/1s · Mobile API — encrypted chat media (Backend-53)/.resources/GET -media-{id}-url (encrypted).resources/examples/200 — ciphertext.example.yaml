@@ -1,0 +1,23 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/media/{{assetId}}/url"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "url": "https://r2.example/vault/0193a1b2-0000-7000-8000-0000000000f1/chat/0193a1b2-0000-7000-8000-0000000000d1/asset/0193a3a0-0000-7000-8000-0000000006a1/original?X-Amz-Signature=…",
+        "mime": "application/octet-stream",
+        "bytes": 482129,
+        "fileName": null,
+        "encrypted": true,
+        "expiresInSeconds": 300
+      }
+order: 1000

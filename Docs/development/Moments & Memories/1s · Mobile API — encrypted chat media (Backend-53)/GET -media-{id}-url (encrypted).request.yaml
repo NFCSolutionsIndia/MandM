@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /media/{id}/url (encrypted)"
+description: "A short-lived download URL. For an encrypted file it returns the ciphertext exactly as uploaded (mime application/octet-stream, fileName null, encrypted true): check its SHA-256 against the message, then decrypt with the key from the message. Not yours and not in a message you can read: 404."
+url: "{{baseUrl}}/api/v1/media/{{assetId}}/url"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -media-{id}-url (encrypted).resources/examples
+order: 3000

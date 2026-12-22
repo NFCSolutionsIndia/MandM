@@ -1026,8 +1026,8 @@ export class ChatsService {
    * and not attached to another message already.
    */
   private async assertChatMedia(tx: Tx, chatId: string, mediaId: string, kind: string) {
-    const r = await tx.execute<{ bytes: string; duration_ms: number | null; file_name: string | null }>(sql`
-      SELECT a.bytes, a.duration_ms, a.file_name FROM media_assets a
+    const r = await tx.execute<{ bytes: string; duration_ms: number | null; file_name: string | null; encrypted: boolean }>(sql`
+      SELECT a.bytes, a.duration_ms, a.file_name, a.encrypted FROM media_assets a
        WHERE a.id = ${mediaId}
          AND a.purpose = 'chat'
          AND a.conversation_id = ${chatId}
@@ -1038,6 +1038,8 @@ export class ChatsService {
     `);
     const asset = r.rows[0];
     if (!asset) throw this.unprocessable('mediaId', `is not a ${kind} you uploaded for this chat`);
+    // Backend-53: an encrypted file's key travels in an encrypted message (Backend-52), never in clear.
+    if (asset.encrypted) throw this.unprocessable('mediaId', 'is an encrypted file; send it in an encrypted message');
     return asset;
   }
 
