@@ -1,6 +1,6 @@
 $kind: http-request
 name: "POST /calls/{id}/token"
-description: "A fresh 10-minute token for someone in the call, or back in after a network drop (LiveKit said you left). Ended: 409 call_ended. Never in it: 403."
+description: "A fresh 10-minute token for someone in the call, or back in after a network drop (LiveKit said you left). Ended: 409 call_ended. Never in it: 403. Backend-49: back in after a drop sends call.participant joined."
 url: "{{baseUrl}}/api/v1/calls/{{callId}}/token"
 method: POST
 headers:

@@ -11,6 +11,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { hashToken } from '../src/auth/tokens.js';
 import { LiveKitService, type LiveKitEvent } from '../src/calls/livekit.service.js';
+import { ChatEvents } from '../src/chats/chat-events.js';
 import { DbService } from '../src/db/db.service.js';
 import { CallTimeoutHandler } from '../src/worker/call-timeout.handler.js';
 import type { ClaimedJob } from '../src/worker/job-queue.service.js';
@@ -159,7 +160,7 @@ describe('Calls (Backend-48)', () => {
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
     // The worker's handler, on the test database's own connection (as the statuses suite does).
-    timeout = new CallTimeoutHandler(app.get(DbService), livekit as unknown as LiveKitService);
+    timeout = new CallTimeoutHandler(app.get(DbService), livekit as unknown as LiveKitService, app.get(ChatEvents, { strict: false }));
 
     asha = await signUp('asha@example.com', 'Asha');
     bina = await signUp('bina@example.com', 'Bina');

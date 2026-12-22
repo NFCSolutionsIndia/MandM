@@ -96,6 +96,31 @@ describe('PushService', () => {
       expect(sent.message.data).toEqual({ link: message.link });
     });
 
+    it('Backend-49: a data push is data only, priority high, with the TTL, and no notification block', async () => {
+      fetchMock.mockResolvedValueOnce(oauthOk()).mockResolvedValueOnce(jsonResponse(200, {}));
+      const push = service(FCM_ENV);
+      const data = { kind: 'call', callId: 'c1', chatId: 'h1', type: 'video', caller: '{"name":"Anu"}' };
+
+      await expect(push.sendFcmData('device-token', { data, ttlSeconds: 45 })).resolves.toBe('sent');
+
+      const body = JSON.parse((fetchMock.mock.calls[1] as [string, RequestInit])[1].body as string);
+      expect(body.message.token).toBe('device-token');
+      expect(body.message.data).toEqual(data);
+      expect(body.message.notification).toBeUndefined();
+      expect(body.message.android).toEqual({ priority: 'high', ttl: '45s' });
+      expect(body.message.apns.headers['apns-push-type']).toBe('background');
+      const expiry = Number(body.message.apns.headers['apns-expiration']);
+      expect(expiry - Math.floor(Date.now() / 1000)).toBeGreaterThanOrEqual(44);
+      expect(expiry - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(45);
+    });
+
+    it('Backend-49: a gone token on a data push is dead', async () => {
+      fetchMock
+        .mockResolvedValueOnce(oauthOk())
+        .mockResolvedValueOnce(jsonResponse(404, { error: { status: 'NOT_FOUND', message: 'UNREGISTERED' } }));
+      await expect(service(FCM_ENV).sendFcmData('gone', { data: { kind: 'call' }, ttlSeconds: 45 })).resolves.toBe('dead');
+    });
+
     it('reuses the access token while it is fresh', async () => {
       fetchMock
         .mockResolvedValueOnce(oauthOk())

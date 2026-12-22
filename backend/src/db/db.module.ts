@@ -195,7 +195,7 @@ import * as schema from './schema/index.js';
 
     DbService,
   ],
-  exports: [DbService, DRIZZLE, ADMIN_DRIZZLE, WORKER_DRIZZLE],
+  exports: [DbService, DRIZZLE, ADMIN_DRIZZLE, WORKER_DRIZZLE, WORKER_PG_POOL],
 })
 export class DbModule implements OnApplicationShutdown {
   constructor(

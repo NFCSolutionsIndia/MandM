@@ -1,6 +1,6 @@
 $kind: http-request
 name: "POST /calls/{id}/decline"
-description: "204. A direct call ends as declined (chat line \"Declined voice call\" / \"Voice call · Declined\" for the caller). In a group, the call ends only when everyone it rang has said no. Not ringing for you: 204, nothing changes."
+description: "204. A direct call ends as declined (chat line \"Declined voice call\" / \"Voice call · Declined\" for the caller). In a group, the call ends only when everyone it rang has said no. Not ringing for you: 204, nothing changes. Backend-49: call.declined to everyone in the call, then call.ended (declined) if it ended."
 url: "{{baseUrl}}/api/v1/calls/{{callId}}/decline"
 method: POST
 headers:

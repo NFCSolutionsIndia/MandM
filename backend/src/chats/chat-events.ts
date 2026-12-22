@@ -41,6 +41,19 @@ export type ChatEvent =
       fromUserId: string;
       chatId: string | null;
     }
+  /**
+   * Backend-49: calls. `call.ringing` goes to the people it rings (show the
+   * incoming call); the rest go to everyone the call rang and the caller, so
+   * every phone (and every device of the one who answered) stops ringing.
+   */
+  | { type: 'call.ringing'; userIds: string[]; callId: string; chatId: string; callType: 'voice' | 'video';
+      call: unknown; caller: { id: string; name: string | null; avatarUrl: string | null } }
+  | { type: 'call.accepted'; userIds: string[]; callId: string; chatId: string; userId: string }
+  | { type: 'call.declined'; userIds: string[]; callId: string; chatId: string; userId: string }
+  | { type: 'call.ended'; userIds: string[]; callId: string; chatId: string; endReason: string | null }
+  /** A group call: someone joined, left, or (45 s on) missed it while it went on. */
+  | { type: 'call.participant'; userIds: string[]; callId: string; chatId: string; userId: string;
+      state: 'joined' | 'left' | 'missed' }
   /** Backend-39: to the sender, when the recipient accepts. */
   | {
       type: 'chat_request.accepted';

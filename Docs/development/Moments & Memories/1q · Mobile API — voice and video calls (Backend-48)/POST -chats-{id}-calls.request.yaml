@@ -1,6 +1,6 @@
 $kind: http-request
 name: "POST /chats/{id}/calls"
-description: "Start a call: 201 { call, token, url }. A group with a call going on: 200 with that call (you join it). Direct chat: only someone you may message and with no block either way (403, code chat_blocked for a block); 409 busy when they are ringing or in a call, or you are in one. Group video: at most 8 in it (409 call_full). Not a member: 404. LiveKit not configured: 503."
+description: "Start a call: 201 { call, token, url }. A group with a call going on: 200 with that call (you join it). Direct chat: only someone you may message and with no block either way (403, code chat_blocked for a block); 409 busy when they are ringing or in a call, or you are in one. Group video: at most 8 in it (409 call_full). Not a member: 404. LiveKit not configured: 503. Backend-49: a new call sends call.ringing over the WebSocket and the high-priority ringing push to everyone it rings; joining a group call in progress sends call.participant joined."
 url: "{{baseUrl}}/api/v1/chats/{{chatId}}/calls"
 method: POST
 headers:

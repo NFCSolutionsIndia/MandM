@@ -2,10 +2,12 @@ import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../config/env.schema.js';
+import { CallMissedPushHandler, CallRingPushHandler } from './call-push.handler.js';
 import { CallTimeoutHandler } from './call-timeout.handler.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
 import { ChatPushHandler, ChatRequestPushHandler } from './chat-push.handler.js';
 import { JobQueueService, type ClaimedJob } from './job-queue.service.js';
+import { JobWaker } from './job-waker.js';
 import { NotificationSweeps } from './notifications/notification-sweeps.service.js';
 import { StatusCleanup } from './status-cleanup.js';
 
@@ -25,6 +27,8 @@ export class WorkerService implements OnApplicationShutdown {
 
   private running = false;
   private stopping = false;
+  /** Ends the current idle sleep early (a NOTIFY on mm_jobs, Backend-49). */
+  private wakeUp: (() => void) | null = null;
 
   constructor(
     private readonly queue: JobQueueService,
@@ -34,6 +38,9 @@ export class WorkerService implements OnApplicationShutdown {
     private readonly notifications: NotificationSweeps,
     private readonly statusCleanup: StatusCleanup,
     private readonly callTimeout: CallTimeoutHandler,
+    private readonly callRingPush: CallRingPushHandler,
+    private readonly callMissedPush: CallMissedPushHandler,
+    private readonly waker: JobWaker,
     config: ConfigService<Env, true>,
   ) {
     this.idleMs = config.get('WORKER_IDLE_SECONDS', { infer: true }) * 1000;
@@ -44,6 +51,10 @@ export class WorkerService implements OnApplicationShutdown {
     this.running = true;
 
     this.logger.log(`Delivery engine started as ${this.queue.workerId}`);
+
+    // A call must ring now, not after the idle sleep.
+    this.waker.onWake(() => this.wakeUp?.());
+    await this.waker.listen();
 
     while (!this.stopping) {
       try {
@@ -103,6 +114,12 @@ export class WorkerService implements OnApplicationShutdown {
           case 'call_timeout':
             await this.callTimeout.handle(job);
             break;
+          case 'call_ring_push':
+            await this.callRingPush.handle(job);
+            break;
+          case 'call_missed_push':
+            await this.callMissedPush.handle(job);
+            break;
           case 'chat_invite_push':
             await this.chatRequestPush.handle(job);
             break;
@@ -135,9 +152,18 @@ export class WorkerService implements OnApplicationShutdown {
    */
   async onApplicationShutdown(): Promise<void> {
     this.stopping = true;
+    this.wakeUp?.();
   }
 
   private sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.wakeUp = null;
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      this.wakeUp = done;
+    });
   }
 }

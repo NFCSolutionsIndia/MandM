@@ -5,11 +5,15 @@ import { validateEnv } from '../config/env.schema.js';
 import { DbModule } from '../db/db.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { LiveKitService } from '../calls/livekit.service.js';
+import { ChatEvents } from '../chats/chat-events.js';
+import { ChatRedis } from '../chats/chat-redis.js';
+import { CallMissedPushHandler, CallRingPushHandler } from './call-push.handler.js';
 import { CallTimeoutHandler } from './call-timeout.handler.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
 import { ChatPushHandler, ChatRequestPushHandler } from './chat-push.handler.js';
 import { DeliveryGateway } from './delivery.gateway.js';
 import { JobQueueService } from './job-queue.service.js';
+import { JobWaker } from './job-waker.js';
 import { CapsuleNotices } from './notifications/capsule-notices.js';
 import { CapsuleRepliesProducer } from './notifications/capsule-replies.producer.js';
 import { NotificationDispatcher } from './notifications/notification-dispatcher.js';
@@ -62,6 +66,14 @@ import { WorkerService } from './worker.service.js';
     // Ring timeout: a call nobody answers in 45 s is missed (Backend-48).
     LiveKitService,
     CallTimeoutHandler,
+    // Calls ring at once (Backend-49): the ringing push, the missed-call push,
+    // call.* events through the same Redis channel as the API, and a LISTEN
+    // on mm_jobs that wakes the loop instead of waiting out its idle sleep.
+    ChatRedis,
+    ChatEvents,
+    CallRingPushHandler,
+    CallMissedPushHandler,
+    JobWaker,
     WorkerService,
   ],
   exports: [
@@ -75,6 +87,9 @@ import { WorkerService } from './worker.service.js';
     NotificationDispatcher,
     StatusCleanup,
     CallTimeoutHandler,
+    CallRingPushHandler,
+    CallMissedPushHandler,
+    JobWaker,
   ],
 })
 export class WorkerModule {}

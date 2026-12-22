@@ -1,6 +1,6 @@
 $kind: http-request
 name: "POST /calls/{id}/accept"
-description: "Answer: { call, token, url }. A direct call: only the person it is ringing. A group call: any member while it is going on (the cap of 8 on video applies). Ended: 409 call_ended. Not in the chat: 404."
+description: "Answer: { call, token, url }. A direct call: only the person it is ringing. A group call: any member while it is going on (the cap of 8 on video applies). Ended: 409 call_ended. Not in the chat: 404. Backend-49: call.accepted to everyone in the call (your other devices stop ringing), and call.participant joined in a group."
 url: "{{baseUrl}}/api/v1/calls/{{callId}}/accept"
 method: POST
 headers:

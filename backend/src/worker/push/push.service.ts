@@ -21,7 +21,27 @@ export interface PushMessage {
   collapseKey?: string;
   /** The app icon badge (chats: total unread). Absent = left as it is. */
   badge?: number;
+  /** Extra string fields the app reads (Backend-49: `kind`, `callId`). Never a token or a phone number. */
+  data?: Record<string, string>;
 }
+
+/**
+ * A data-only push (Backend-49): no notification, the app decides what to
+ * show (the full-screen incoming call). High priority, and dropped by the
+ * provider after `ttlSeconds`, so a phone that comes online later does not
+ * ring for a call that is long over.
+ */
+export interface DataPush {
+  data: Record<string, string>;
+  ttlSeconds: number;
+  /**
+   * For devices registered straight with APNs, which cannot wake the app with
+   * data alone: an alert to show instead (same expiry). Absent: skipped there.
+   */
+  apnsAlert?: PushMessage;
+}
+
+type Device = { id: string; device_token: string; push_provider: string; bundle_id: string | null };
 
 /**
  * One device's answer.
@@ -121,18 +141,30 @@ export class PushService implements OnModuleDestroy {
 
   /** Push to every live device of one user. Never throws. */
   async sendToUser(userId: string, message: PushMessage): Promise<PushSummary> {
+    return this.fanOut(userId, (d) =>
+      d.push_provider === 'apns'
+        ? this.sendApns(d.device_token, d.bundle_id, message)
+        : this.sendFcm(d.device_token, message),
+    );
+  }
+
+  /** Backend-49: a data-only, high-priority push to every live device of one user. Never throws. */
+  async sendDataToUser(userId: string, push: DataPush): Promise<PushSummary> {
+    return this.fanOut(userId, async (d) => {
+      if (d.push_provider !== 'apns') return this.sendFcmData(d.device_token, push);
+      if (!push.apnsAlert) return 'skipped';
+      return this.sendApns(d.device_token, d.bundle_id, push.apnsAlert, push.ttlSeconds);
+    });
+  }
+
+  private async fanOut(userId: string, send: (d: Device) => Promise<PushOutcome>): Promise<PushSummary> {
     const summary: PushSummary = { sent: 0, dead: 0, failed: 0, skipped: 0 };
 
-    let devices: { id: string; device_token: string; push_provider: string; bundle_id: string | null }[];
+    let devices: Device[];
     try {
       devices = (
         await this.db.workerTx((tx) =>
-          tx.execute<{
-            id: string;
-            device_token: string;
-            push_provider: string;
-            bundle_id: string | null;
-          }>(sql`
+          tx.execute<Device>(sql`
             SELECT id, device_token, push_provider, bundle_id
               FROM devices
              WHERE user_id = ${userId} AND failure_count < ${DEVICE_FAILURE_LIMIT}
@@ -147,10 +179,7 @@ export class PushService implements OnModuleDestroy {
     for (const d of devices) {
       let outcome: PushOutcome;
       try {
-        outcome =
-          d.push_provider === 'apns'
-            ? await this.sendApns(d.device_token, d.bundle_id, message)
-            : await this.sendFcm(d.device_token, message);
+        outcome = await send(d);
       } catch (error) {
         this.logger.warn(`push to device ${d.id} failed: ${(error as Error).message}`);
         outcome = 'failed';
@@ -202,7 +231,7 @@ export class PushService implements OnModuleDestroy {
           message: {
             token,
             notification: { title: message.title, body: message.body },
-            data: { link: message.link },
+            data: { ...message.data, link: message.link },
             android: {
               priority: 'high',
               ...(message.collapseKey
@@ -220,6 +249,46 @@ export class PushService implements OnModuleDestroy {
       },
     );
 
+    return this.fcmOutcome(res);
+  }
+
+  /** Backend-49: FCM data message, priority high, TTL; no notification block. */
+  async sendFcmData(token: string, push: DataPush): Promise<PushOutcome> {
+    if (!this.fcm) {
+      this.logger.log(`push (fcm not configured) would send data: ${push.data.kind ?? '?'}`);
+      return 'skipped';
+    }
+    const expiration = Math.floor(Date.now() / 1000) + push.ttlSeconds;
+    const res = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${this.fcm.projectId}/messages:send`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${await this.fcmAccessToken()}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: {
+            token,
+            data: push.data,
+            android: { priority: 'high', ttl: `${push.ttlSeconds}s` },
+            // iOS builds on Firebase: a background push (Apple requires priority 5 for those).
+            apns: {
+              headers: {
+                'apns-push-type': 'background',
+                'apns-priority': '5',
+                'apns-expiration': String(expiration),
+              },
+              payload: { aps: { 'content-available': 1 } },
+            },
+          },
+        }),
+      },
+    );
+    return this.fcmOutcome(res);
+  }
+
+  private async fcmOutcome(res: Response): Promise<PushOutcome> {
     if (res.ok) return 'sent';
 
     const text = await res.text().catch(() => '');
@@ -268,7 +337,13 @@ export class PushService implements OnModuleDestroy {
 
   // ── APNs (token auth, HTTP/2) ───────────────────────────────────────────
 
-  async sendApns(token: string, bundleId: string | null, message: PushMessage): Promise<PushOutcome> {
+  /** `ttlSeconds` (Backend-49): APNs drops it after that instead of delivering it late. */
+  async sendApns(
+    token: string,
+    bundleId: string | null,
+    message: PushMessage,
+    ttlSeconds?: number,
+  ): Promise<PushOutcome> {
     if (!this.apns) {
       this.logger.log(`push (apns not configured) would send: ${message.title} → ${message.link}`);
       return 'skipped';
@@ -283,9 +358,11 @@ export class PushService implements OnModuleDestroy {
           sound: 'default',
           ...(message.badge !== undefined ? { badge: message.badge } : {}),
         },
+        ...message.data,
         link: message.link,
       },
       message.collapseKey,
+      ttlSeconds !== undefined ? Math.floor(Date.now() / 1000) + ttlSeconds : undefined,
     );
 
     if (status === 200) return 'sent';
@@ -308,6 +385,7 @@ export class PushService implements OnModuleDestroy {
     topic: string,
     payload: unknown,
     collapseId?: string,
+    expiration?: number,
   ): Promise<{ status: number; body: string }> {
     const apns = this.apns!;
 
@@ -326,6 +404,7 @@ export class PushService implements OnModuleDestroy {
         'apns-push-type': 'alert',
         'apns-priority': '10',
         ...(collapseId ? { 'apns-collapse-id': collapseId.slice(0, 64) } : {}),
+        ...(expiration !== undefined ? { 'apns-expiration': String(expiration) } : {}),
         'content-type': 'application/json',
       });
       let status = 0;

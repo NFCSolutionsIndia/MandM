@@ -245,6 +245,9 @@ export const JOB_KIND = [
   'chat_invite_push',
   // Backend-48: ends a call nobody answered, 45 s after it started.
   'call_timeout',
+  // Backend-49: the ringing push (woken at once by NOTIFY), and "Missed call" when it ends.
+  'call_ring_push',
+  'call_missed_push',
 ] as const;
 
 /** What kind of thing a share link points at. */

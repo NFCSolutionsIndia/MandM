@@ -1,6 +1,6 @@
 $kind: http-request
 name: "POST /webhooks/livekit"
-description: "Called by LiveKit, not the app (configure it in the LiveKit project). Content-Type application/webhook+json; Authorization is LiveKit's signed JWT over the exact body (401 otherwise). participant_joined / participant_left / room_finished keep the call right when a phone dies: when nobody is left in it the call ends. Other events: 200, ignored."
+description: "Called by LiveKit, not the app (configure it in the LiveKit project). Content-Type application/webhook+json; Authorization is LiveKit's signed JWT over the exact body (401 otherwise). participant_joined / participant_left / room_finished keep the call right when a phone dies: when nobody is left in it the call ends. Other events: 200, ignored. Backend-49: a change sends call.participant (joined / left) or call.ended to everyone in the call."
 url: "{{baseUrl}}/api/v1/webhooks/livekit"
 method: POST
 headers:

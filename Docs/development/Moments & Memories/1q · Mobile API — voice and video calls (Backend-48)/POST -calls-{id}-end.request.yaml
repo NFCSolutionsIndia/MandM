@@ -1,6 +1,6 @@
 $kind: http-request
 name: "POST /calls/{id}/end"
-description: "204. Direct: ends for both (answered → \"Video call · 12:04\"; the caller before an answer → cancelled; the person it rang → declined). Group: you leave; the last one out ends it. Already ended: 204."
+description: "204. Direct: ends for both (answered → \"Video call · 12:04\"; the caller before an answer → cancelled; the person it rang → declined). Group: you leave; the last one out ends it. Already ended: 204. Backend-49: call.ended to everyone in the call (the caller hanging up before an answer stops the ringing; those it rang get the missed-call push, unless muted). Group, not the last: call.participant left (or call.declined while it rang for you)."
 url: "{{baseUrl}}/api/v1/calls/{{callId}}/end"
 method: POST
 headers:
