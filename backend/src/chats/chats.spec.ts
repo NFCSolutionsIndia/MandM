@@ -44,6 +44,17 @@ describe('chat text (Backend-36)', () => {
     expect(systemText({ action: 'whatever' }, nameOf)).toBe('Group updated');
   });
 
+  it('describes making and dismissing admins (Backend-47)', () => {
+    expect(systemText({ action: 'made_admin', actorId: ASHA, userIds: [RAVI] }, nameOf)).toBe('Asha made Ravi an admin');
+    expect(systemText({ action: 'made_admin', actorId: ASHA, userIds: [ME] }, nameOf)).toBe('Asha made you an admin');
+    expect(systemText({ action: 'dismissed_admin', actorId: ME, userIds: [ASHA] }, nameOf)).toBe(
+      'You dismissed Asha as admin',
+    );
+    expect(systemText({ action: 'dismissed_admin', actorId: RAVI, userIds: [RAVI] }, nameOf)).toBe(
+      'Ravi stepped down as admin',
+    );
+  });
+
   it('previews text, media, captions and deletions', () => {
     expect(previewText({ kind: 'text', body: '  hi\n\nthere ', deleted: false }, nameOf)).toBe('hi there');
     expect(previewText({ kind: 'photo', body: null, deleted: false }, nameOf)).toBe('📷 Photo');

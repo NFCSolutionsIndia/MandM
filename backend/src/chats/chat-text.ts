@@ -50,6 +50,13 @@ export function systemText(meta: SystemMeta | null | undefined, nameOf: NameOf):
       return `${actor} joined`;
     case 'accepted':
       return `${actor} accepted the chat request`;
+    // Backend-47
+    case 'made_admin':
+      return `${actor} made ${others} an admin`;
+    case 'dismissed_admin':
+      return meta?.userIds?.length === 1 && meta.userIds[0] === meta.actorId
+        ? `${actor} stepped down as admin`
+        : `${actor} dismissed ${others} as admin`;
     default:
       return 'Group updated';
   }

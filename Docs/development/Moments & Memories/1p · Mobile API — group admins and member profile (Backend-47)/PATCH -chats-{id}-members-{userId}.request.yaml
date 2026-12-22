@@ -1,0 +1,25 @@
+$kind: http-request
+name: "PATCH /chats/{id}/members/{userId}"
+description: "Make a member an admin, or dismiss an admin (yourself too). 200 { chat }, the same chat as GET /chats/{id}. The same role again: 200, no system message. Not an admin: 403. A direct chat: 400. userId not in the group now: 404. Dismissing the last admin: 409 \"a group needs an admin\"."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/members/{{userId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "role": "admin"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('role changed', () => {
+        const m = pm.response.json().chat.members.find((x) => x.id === pm.variables.get('userId'));
+        pm.expect(m.role).to.eql('admin');
+      });
+    language: text/javascript
+examples: ./.resources/PATCH -chats-{id}-members-{userId}.resources/examples
+order: 1000

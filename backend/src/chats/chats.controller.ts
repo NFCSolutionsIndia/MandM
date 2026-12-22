@@ -28,6 +28,7 @@ import {
   openDirectSchema,
   pointerSchema,
   sendMessageSchema,
+  setRoleSchema,
   updateGroupSchema,
   type AddMembersDto,
   type ChatMediaDto,
@@ -42,6 +43,7 @@ import {
   type OpenDirectDto,
   type PointerDto,
   type SendMessageDto,
+  type SetRoleDto,
   type UpdateGroupDto,
 } from './chats.dto.js';
 import { ChatInfoService } from './chat-info.service.js';
@@ -138,6 +140,20 @@ export class ChatsController {
     await this.chats.removeMember(id, userId);
   }
 
+  /**
+   * Backend-47: `PATCH /chats/{id}/members/{userId} { role: "admin" | "member" }`
+   * → 200 `{ chat }`. Admins only (403); a direct chat 400; not a member 404;
+   * dismissing the last admin 409.
+   */
+  @Patch(':id/members/:userId')
+  async setRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body(new ZodValidationPipe(setRoleSchema)) body: SetRoleDto,
+  ) {
+    return this.chats.setRole(id, userId, body);
+  }
+
   /** `PATCH /chats/{id}/mute { until: ISO | "always" | null }`. */
   @Patch(':id/mute')
   async mute(
@@ -207,6 +223,18 @@ export class ChatsController {
     @Body(new ZodValidationPipe(pointerSchema)) body: PointerDto,
   ) {
     return this.chats.markDelivered(id, body.upToMessageId);
+  }
+}
+
+/** Backend-47: Info for a group co-member, even with no direct chat. */
+@Controller('users')
+export class UserProfileController {
+  constructor(private readonly info: ChatInfoService) {}
+
+  /** `GET /users/{id}/profile` → 200, or 404 for someone we share nothing with. */
+  @Get(':id/profile')
+  async profile(@Param('id', ParseUUIDPipe) id: string) {
+    return this.info.profile(id);
   }
 }
 

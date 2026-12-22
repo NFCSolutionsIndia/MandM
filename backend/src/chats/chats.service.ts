@@ -31,6 +31,7 @@ import {
   type MuteDto,
   type OpenDirectDto,
   type SendMessageDto,
+  type SetRoleDto,
   type UpdateGroupDto,
 } from './chats.dto.js';
 import { chatBlocked, chatErrors } from './chats.errors.js';
@@ -210,12 +211,22 @@ export class ChatsService {
         ...systemPeople([chat]),
       ]);
       const blocks = await this.blocks(tx, otherUsers([chat]));
+      // Backend-47: relation (for the Message / Request button), our direct
+      // chat with each member, and their About. Blocked either way: "none", no About.
+      const relations = await tx.execute<{
+        user_id: string; relation: string; direct_chat_id: string | null; about: string | null;
+      }>(sql`SELECT * FROM app_chat_member_relations(${chatId}::uuid)`);
+      const relationOf = new Map(relations.rows.map((r) => [r.user_id, r]));
       return {
         ...(await this.presentChat(chat, people, blocks)),
         members: members.rows.map((m) => ({
           ...(people.get(m.user_id) ?? this.unknown(m.user_id)),
           role: m.role,
           joinedAt: iso(m.joined_at),
+          about: relationOf.get(m.user_id)?.about ?? null,
+          /** self | family | connected | requested | incoming | none */
+          relation: relationOf.get(m.user_id)?.relation ?? 'none',
+          directChatId: relationOf.get(m.user_id)?.direct_chat_id ?? null,
         })),
       };
     });
@@ -311,6 +322,24 @@ export class ChatsService {
       this.db.tx((tx) => tx.execute(sql`SELECT app_chat_remove_member(${chatId}, ${userId})`)),
     );
     this.publishUpdate(chatId, before);
+  }
+
+  /**
+   * Backend-47: make someone a group admin, or dismiss them (yourself too).
+   * Admins only; the last admin cannot be dismissed (409). The same role
+   * again changes nothing: no system message, no event.
+   */
+  async setRole(chatId: string, userId: string, dto: SetRoleDto) {
+    const result = await chatErrors(() =>
+      this.db.tx((tx) =>
+        tx.execute<{ changed: boolean }>(sql`
+          SELECT app_chat_set_role(${chatId}, ${userId}, ${dto.role}) AS changed
+        `),
+      ),
+    );
+    const chat = await this.get(chatId);
+    if (result.rows[0]?.changed) this.publishUpdate(chatId, chat.members.map((m) => m.id));
+    return { chat };
   }
 
   async mute(chatId: string, dto: MuteDto) {

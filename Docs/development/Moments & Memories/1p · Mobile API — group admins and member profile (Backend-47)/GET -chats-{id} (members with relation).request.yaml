@@ -1,0 +1,17 @@
+$kind: http-request
+name: "GET /chats/{id} (members with relation)"
+description: "Each member: relation for the Message / Request button (self | family | connected | requested | incoming | none), directChatId (our 1-to-1 chat, or null) and about. Someone with a block either way: relation none, about null."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('members carry relation', () => {
+        pm.response.json().members.forEach((m) => pm.expect(m).to.have.property('relation'));
+      });
+    language: text/javascript
+examples: ./.resources/GET -chats-{id} (members with relation).resources/examples
+order: 2000

@@ -186,6 +186,57 @@ export class ChatInfoService {
     };
   }
 
+  /**
+   * Backend-47: `GET /users/{id}/profile`, Info for someone we may never have
+   * chatted with (a group co-member). Allowed when we share a live group, a
+   * vault or a direct chat, or are connected; anyone else (and yourself) is a
+   * 404. Never email or phone. A block either way, or a deleted account: no
+   * photo, About or groups, relation "none". With a `directChatId` the app
+   * opens `GET /chats/{id}/info` for the full screen.
+   */
+  async profile(userId: string) {
+    const data = await this.db.tx(async (tx) => {
+      const result = await tx.execute<{
+        id: string; name: string | null; username: string | null; avatar_key: string | null;
+        avatar_thumb_key: string | null; about: string | null; deleted: boolean; relation: string;
+        direct_chat_id: string | null; blocked_by_me: boolean; blocked_by_them: boolean;
+      }>(sql`SELECT * FROM app_user_profile(${userId}::uuid)`);
+      const person = result.rows[0];
+      if (!person) throw new NotFoundException();
+      const hidden = person.deleted || person.blocked_by_me || person.blocked_by_them;
+      const groups = hidden
+        ? { rows: [] }
+        : await tx.execute<{ id: string; title: string; avatar_key: string | null; member_count: number }>(
+            sql`SELECT * FROM app_chat_common_groups(${userId}::uuid)`,
+          );
+      return { person, groups: groups.rows };
+    });
+
+    const { person } = data;
+    return {
+      id: person.id,
+      name: person.deleted ? 'Deleted user' : person.name,
+      username: person.username,
+      /** The small picture (thumbnail when there is one); avatarFullUrl is the original. */
+      avatarUrl: await this.sign(person.avatar_thumb_key ?? person.avatar_key),
+      avatarFullUrl: await this.sign(person.avatar_key),
+      about: person.about,
+      /** family | connected | requested | incoming | none */
+      relation: person.relation,
+      directChatId: person.direct_chat_id,
+      deleted: person.deleted,
+      groupsInCommon: await Promise.all(
+        data.groups.map(async (g) => ({
+          id: g.id,
+          title: g.title,
+          avatarUrl: await this.sign(g.avatar_key),
+          memberCount: Number(g.member_count),
+        })),
+      ),
+      blocked: { byMe: person.blocked_by_me, byThem: person.blocked_by_them },
+    };
+  }
+
   /** `GET /chats/{id}/media?type=media|links|docs`: newest first, for direct chats and groups. */
   async media(chatId: string, dto: ChatMediaDto) {
     return this.db.tx(async (tx) => {

@@ -1,0 +1,38 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/users/{{userId}}/profile"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0193a1b2-0000-7000-8000-000000000003",
+        "name": "Carl",
+        "username": "carl",
+        "avatarUrl": "https://files.example/avatar/carl/thumb?sig=x",
+        "avatarFullUrl": "https://files.example/avatar/carl/original?sig=x",
+        "about": "At the gym",
+        "relation": "none",
+        "directChatId": null,
+        "deleted": false,
+        "groupsInCommon": [
+          {
+            "id": "0193a1b2-0000-7000-8000-0000000000c1",
+            "title": "Family",
+            "avatarUrl": null,
+            "memberCount": 3
+          }
+        ],
+        "blocked": {
+          "byMe": false,
+          "byThem": false
+        }
+      }
+order: 1000

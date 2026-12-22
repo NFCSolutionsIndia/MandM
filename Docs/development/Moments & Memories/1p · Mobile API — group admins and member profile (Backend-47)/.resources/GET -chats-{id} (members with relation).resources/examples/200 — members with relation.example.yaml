@@ -1,0 +1,80 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/chats/{{chatId}}"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "id": "0193a1b2-0000-7000-8000-0000000000c1",
+        "kind": "group",
+        "title": "Family",
+        "avatarUrl": null,
+        "otherUserId": null,
+        "role": "admin",
+        "left": false,
+        "muted": false,
+        "mutedUntil": null,
+        "unreadCount": 0,
+        "lastMessage": {
+          "id": "0193a1b2-0000-7000-8000-0000000000e9",
+          "kind": "system",
+          "mine": true,
+          "senderName": "You",
+          "preview": "You made Bina an admin",
+          "at": "2026-12-22T10:30:00.000Z"
+        },
+        "updatedAt": "2026-12-22T10:30:00.000Z",
+        "members": [
+          {
+            "id": "0193a1b2-0000-7000-8000-000000000001",
+            "name": "Asha",
+            "username": "asha",
+            "avatarUrl": null,
+            "lastSeenAt": "2026-12-22T10:30:00.000Z",
+            "deleted": false,
+            "role": "admin",
+            "joinedAt": "2026-12-20T09:00:00.000Z",
+            "about": "Don't promise, just prove it",
+            "relation": "self",
+            "directChatId": null,
+            "online": true
+          },
+          {
+            "id": "0193a1b2-0000-7000-8000-000000000002",
+            "name": "Bina",
+            "username": "bina",
+            "avatarUrl": null,
+            "lastSeenAt": "2026-12-22T10:12:00.000Z",
+            "deleted": false,
+            "role": "admin",
+            "joinedAt": "2026-12-20T09:00:00.000Z",
+            "about": "Busy",
+            "relation": "family",
+            "directChatId": "0193a1b2-0000-7000-8000-0000000000d1",
+            "online": false
+          },
+          {
+            "id": "0193a1b2-0000-7000-8000-000000000003",
+            "name": "Carl",
+            "username": "carl",
+            "avatarUrl": null,
+            "lastSeenAt": "2026-12-22T09:55:00.000Z",
+            "deleted": false,
+            "role": "member",
+            "joinedAt": "2026-12-20T09:00:00.000Z",
+            "about": "At the gym",
+            "relation": "none",
+            "directChatId": null,
+            "online": false
+          }
+        ]
+      }
+order: 1000

@@ -1,0 +1,17 @@
+$kind: http-request
+name: "GET /users/{id}/profile"
+description: "Info for a person we may never have chatted with. Allowed when we share a live group, a vault or a direct chat, or are connected; anyone else, yourself, or a malformed id: 404 (400 for not a UUID). Never email or phone. A block either way: no avatar, About or groupsInCommon, relation none. With directChatId set, open GET /chats/{directChatId}/info for the full screen."
+url: "{{baseUrl}}/api/v1/users/{{userId}}/profile"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('no email or phone', () => {
+        pm.expect(pm.response.json()).to.not.have.any.keys('email', 'phone');
+      });
+    language: text/javascript
+examples: ./.resources/GET -users-{id}-profile.resources/examples
+order: 3000

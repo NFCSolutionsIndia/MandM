@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { REPORT_REASON } from '../shared/enums.js';
+import { CHAT_ROLE, REPORT_REASON } from '../shared/enums.js';
 
 /** D-18 default: how long after sending a message may be deleted for everyone. */
 export const DELETE_FOR_EVERYONE_WINDOW = '1 hour';
@@ -49,6 +49,11 @@ export const updateGroupSchema = z
 
 export const addMembersSchema = z.object({
   userIds: z.array(uuid).min(1).max(49),
+});
+
+/** Backend-47: `PATCH /chats/{id}/members/{userId}`, make or dismiss a group admin. */
+export const setRoleSchema = z.object({
+  role: z.enum(CHAT_ROLE),
 });
 
 /** `until`: an ISO date-time, `"always"`, or `null` to unmute. */
@@ -186,6 +191,7 @@ export type OpenDirectDto = z.infer<typeof openDirectSchema>;
 export type CreateGroupDto = z.infer<typeof createGroupSchema>;
 export type UpdateGroupDto = z.infer<typeof updateGroupSchema>;
 export type AddMembersDto = z.infer<typeof addMembersSchema>;
+export type SetRoleDto = z.infer<typeof setRoleSchema>;
 export type MuteDto = z.infer<typeof muteSchema>;
 export type ListMessagesDto = z.infer<typeof listMessagesSchema>;
 export type SendMessageDto = z.infer<typeof sendMessageSchema>;

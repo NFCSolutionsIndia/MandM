@@ -1,0 +1,3 @@
+$kind: collection
+description: "Backend-47 (UserStory-20), for the Group info member sheet (Mobile-34). Make or dismiss a group admin with PATCH /chats/{id}/members/{userId}: admins only, a system message (made_admin / dismissed_admin) for everyone, and chat.updated on every member's WebSocket (no push). GET /chats/{id} members now carry relation (self | family | connected | requested | incoming | none), directChatId and about; blocked either way: relation none, no About. GET /users/{id}/profile is Info for someone you share a live group, a vault or a direct chat with, or are connected to (404 otherwise); with a directChatId the app opens GET /chats/{id}/info instead. Remove from group stays DELETE /chats/{id}/members/{userId} (Backend-36)."
+order: 5999
