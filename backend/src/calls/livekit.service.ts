@@ -7,6 +7,9 @@ import type { Env } from '../config/env.schema.js';
 /** Backend-48: a room token lives 10 minutes; the app refreshes it with POST /calls/{id}/token. */
 export const CALL_TOKEN_TTL_SECONDS = 10 * 60;
 
+/** When LiveKit says a room to close does not exist, ask again after these delays (ms). */
+export const CLOSE_ROOM_RETRY_MS = [1_000, 3_000];
+
 /** What LiveKit told us happened (only the fields the call state needs). */
 export type LiveKitEvent = {
   event: string;
@@ -82,9 +85,33 @@ export class LiveKitService {
   /** Disconnect everyone: the call ended. */
   async closeRoom(room: string): Promise<void> {
     if (!this.configured) return;
-    await this.roomService()
-      .deleteRoom(room)
-      .catch((error: Error) => this.logger.warn(`room ${room} not closed: ${error.message}`));
+    if (await this.deleteRoom(room)) return;
+    // LiveKit Cloud can answer "room does not exist" for a live room right
+    // after someone was removed from it (seen in the live test, 2 of 3 runs);
+    // a moment later the same call works. Try again in the background, so a
+    // hang-up is never slower; if the room really never existed (nobody
+    // joined), the retries find nothing and say so once.
+    void (async () => {
+      for (const delay of CLOSE_ROOM_RETRY_MS) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        if (await this.deleteRoom(room, true)) return;
+      }
+      this.logger.log(`room ${room} not closed: LiveKit has no such room`);
+    })();
+  }
+
+  /** True when the room is gone (closed now); false when LiveKit said it does not exist. */
+  private async deleteRoom(room: string, retry = false): Promise<boolean> {
+    try {
+      await this.roomService().deleteRoom(room);
+      if (retry) this.logger.log(`room ${room} closed on a retry`);
+      return true;
+    } catch (error) {
+      const message = (error as Error).message;
+      if (/does not exist|not found/i.test(message)) return false;
+      this.logger.warn(`room ${room} not closed: ${message}`);
+      return true;
+    }
   }
 
   /** Take one person out of a group call they left. */

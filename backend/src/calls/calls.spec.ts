@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 
 import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { AccessToken } from 'livekit-server-sdk';
-import { describe, expect, it } from 'vitest';
+import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Env } from '../config/env.schema.js';
 import { callOutcome } from './calls.dto.js';
@@ -58,6 +58,43 @@ describe('LiveKit (Backend-48)', () => {
     expect(() => off.assertConfigured()).toThrow(ServiceUnavailableException);
     await expect(off.token('call_abc', 'user-1')).rejects.toBeInstanceOf(ServiceUnavailableException);
     await expect(off.closeRoom('call_abc')).resolves.toBeUndefined();
+  });
+});
+
+describe('closing a room on LiveKit Cloud', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('"does not exist" right after a removal: tried again in the background until it closes', async () => {
+    vi.useFakeTimers();
+    const del = vi
+      .spyOn(RoomServiceClient.prototype, 'deleteRoom')
+      .mockRejectedValueOnce(new Error('requested room does not exist'))
+      .mockResolvedValueOnce(undefined);
+    await livekit().closeRoom('call_abc');
+    expect(del).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(del).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(del).toHaveBeenCalledTimes(2);
+  });
+
+  it('a room that really does not exist: two more tries, then it gives up', async () => {
+    vi.useFakeTimers();
+    const del = vi.spyOn(RoomServiceClient.prototype, 'deleteRoom').mockRejectedValue(new Error('requested room does not exist'));
+    await livekit().closeRoom('call_abc');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(del).toHaveBeenCalledTimes(3);
+  });
+
+  it('any other error is logged once, not retried', async () => {
+    vi.useFakeTimers();
+    const del = vi.spyOn(RoomServiceClient.prototype, 'deleteRoom').mockRejectedValue(new Error('network down'));
+    await expect(livekit().closeRoom('call_abc')).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(del).toHaveBeenCalledTimes(1);
   });
 });
 
