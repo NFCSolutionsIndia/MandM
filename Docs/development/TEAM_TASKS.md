@@ -97,11 +97,13 @@ Tickets marked **⛔ blocked** in §7 are waiting on these. Each one has a recom
 | **D-15** | Where is the recipient's **"open capsule" page** hosted, and on which public domain (this becomes `OPEN_LINK_BASE_URL`)?                                                                            | A public route in the existing Next.js app (`admin/`) that needs no sign-in, on its own public domain (not the admin domain), e.g. `https://<domain>/open/{token}`.                                                                                                                                       | Backend-23, Backend-24 |
 | **D-16** | How is a capsule **recipient matched to a user account**, so it appears in their app?                                                                                                               | A verified email or phone that equals the recipient's, or the user opens the link while signed in and confirms "save to my account". Never before delivery.                                                                                                                                               | Backend-30, Backend-31 |
 | **D-17** | **Media Hub**: does it show only the photos and videos **I uploaded**, or everything in memories **I can see** (including shared family vaults)? Can a user download or delete from Media Hub?      | Everything in memories I can see (row-level security decides). View only in this release; delete stays on the memory.                                                                                                                                                                                     | Backend-34, Mobile-19  |
-| **D-18** | **Chats** (closes the open half of D-7): who can I chat with: only people in my family vaults, or any MandM user whose phone/email I have? 1-to-1 only, or groups too? End-to-end encrypted (like WhatsApp, server cannot read messages) or encrypted in transit and at rest only? Can a message be deleted for everyone, and for how long? | Family members who share a vault with me, plus any MandM user I invite by verified email/phone. 1-to-1 and groups (up to 50). Encrypted in transit and at rest, not end-to-end (E2E would rule out search, backup restore and moderation, and adds ~3 weeks). Delete for everyone within 1 hour. | Backend-36…38, Mobile-21…23 |
-| **D-19** | **Find people and chat requests** (extends D-18): can anyone find me? Can a request carry a message? Who can be added to a group? What does a sender see if I don't accept? Is there a limit on requests? | **Decided by the lead 2026-12-15, "like Instagram":** anyone in the app can find anyone by **username**. Someone outside my shared vaults can only send a **chat request**, with no message; once I accept, both of us can message. Family who share a vault (and verified email/phone invites, D-18) still chat directly with no request. Groups work like Instagram. A request I don't accept **stays open**: the sender keeps seeing "Requested", is never told it was ignored or deleted, and cannot send a second one. One open request per pair, until it is accepted. | Backend-39, Mobile-24 |
+| **D-18** | **Chats** (closes the open half of D-7): who can I chat with: only people in my family vaults, or any MandM user whose phone/email I have? 1-to-1 only, or groups too? End-to-end encrypted (like WhatsApp, server cannot read messages) or encrypted in transit and at rest only? Can a message be deleted for everyone, and for how long? | Family members who share a vault with me, plus any MandM user I invite by verified email/phone. 1-to-1 and groups (up to 50). Encrypted in transit and at rest, not end-to-end (E2E would rule out search, backup restore and moderation, and adds ~3 weeks). **Encryption part replaced by D-24 (2026-12-22):** end-to-end before public launch. Delete for everyone within 1 hour. | Backend-36…38, Mobile-21…23 |
+| **D-19** | **Find people and chat requests** (extends D-18): can anyone find me? Can a request carry a message? Who can be added to a group? What does a sender see if I don't accept? Is there a limit on requests? | **Decided by the lead 2026-12-15, "like Instagram":** anyone in the app can find anyone by **username**. Someone outside my shared vaults can only send a **chat request**, with no message; once I accept, both of us can message. Family who share a vault (and verified email/phone invites, D-18) still chat directly with no request. Groups work like Instagram. A request I don't accept **stays open**: the sender keeps seeing "Requested", is never told it was ignored or deleted, and cannot send a second one. One open request per pair, until it is accepted. **Confirmed 2026-12-22:** a phone number or email is never shown anywhere in the app; people are known only by name and @username, as on Instagram. | Backend-39, Mobile-24 |
 | **D-20** | **Status** (24-hour updates, like WhatsApp): where does it live in the app? Who sees my Status by default? Can someone turn off "seen by" (view receipts)? How long are Status files kept after the 24 hours? | A row of Status rings at the **top of the Chats tab** (the bottom bar is full). Default audience **My contacts** = family who share a vault + people I am connected with (D-18/D-19), with "except…" and "only share with…". Views always recorded and shown to the author (no opt-out in this release). Files deleted **at expiry**; nothing kept. | Backend-45, Backend-46, Mobile-31, Mobile-32 |
 | **D-21** | **Chat attachments**: which document types and sizes? When I share a **memory** in a chat, what can the other members see? | Documents and audio up to **100 MB**; office files, PDF, text, CSV, ZIP allowed; executables (apk, exe, …) refused. A shared memory is viewable **read-only, through that message only**, by members of the chat (they get no access to the vault); if the memory is deleted the card shows "no longer available". | Backend-43, Mobile-28, Mobile-29 |
 | **D-22** | **Block and report** (raised in Backend-39 as recommended, not decided): build it in this release? What does a blocked person see when they message me? | **Yes**, because anyone can find anyone by username (D-19). Blocked person gets a plain "can't send" error; loses my photo, About, last seen and Status; cannot request me or add me to groups. Reports go to an admin list (admin page later). | Backend-42, Mobile-26 |
+| **D-23** | **Voice and video calls** (like Instagram): 1-to-1 and groups? How many on a group video call? Who can call me? Which service? Recording? | **Decided by the lead 2026-12-22:** voice and video, 1-to-1 and groups, up to **8** on video. Only people I may message (D-19) and have not blocked (D-22). Built on **LiveKit** (WebRTC): develop and test on the **free LiveKit Cloud plan**, move to **our own LiveKit server before public launch** (Backend-50). No recording. Phone numbers never shown. | Backend-48…50, Mobile-35…37 |
+| **D-24** | **End-to-end encryption** (replaces the encryption answer of D-18): when, and with which library? | **Decided by the lead 2026-12-22:** chats and calls become end-to-end encrypted **before public launch, right after calls**. Library **vodozemac** (Olm for 1-to-1, Megolm for groups; Apache-2.0, audited, used in production by Matrix apps) rather than OpenMLS (built for very large groups, needs ordered group commits) or libsignal (AGPL). One phone per account; older messages stay as they are; Status stays not end-to-end. From now on no new feature may read message text on the server. | Backend-51…53, Mobile-38…43 |
 
 ---
 
@@ -151,6 +153,9 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 16   | Chat message kinds `document`, `audio`, `contact`, `location`, `memory`: `messages.meta`, `media_assets.file_name`, `app_chat_shared_memory()` | Akshara         | Backend-43    | `0042_chat_kinds`, built, not yet merged (after 0041). Also `app_chat_memory_cards()`, `app_chat_contact_cards()`; `app_chat_delete_for_everyone()` (copied from 0037) now clears `meta` too. Needs the database reviewer |
 | 16a  | Clear / delete chat for me and reply snapshots: `conversation_members.cleared_at`, `hidden_at`, `messages.reply_snapshot`; bulk `app_chat_delete_for_everyone()` | Akshara         | Backend-44    | `0043_chat_clear_reply`, built, not yet merged (after 0042). `app_chat_window()` starts at `cleared_at`; `app_chat_list()` (copied from 0036) uses it and leaves out deleted chats; new `app_chat_clear()`, `app_chat_reply_quotes()`; `app_chat_can_reach()` now granted to the API. New SQLSTATE MML09 → 409 `must_leave_first`. Needs the database reviewer |
 | 17   | Status: `statuses`, `status_audience`, `status_privacy`, `status_privacy_list`, `status_mutes`, `status_views`, `messages.status_snapshot`, `media_assets.purpose = status` | Akshara         | Backend-45, 46 | Backend-45 part: `0044_statuses`, built on the D-20 defaults, not yet merged (after 0043). Tables `statuses`, `status_audience`, `status_privacy`, `status_privacy_list`, `status_mutes`; `media_assets.purpose = status`, `upload_sessions.intended_status_vault_id`; `media_read` gains a Status branch; functions `app_status_contacts()`, `app_status_set_audience()`, `app_status_delete()`, `app_status_cleanup()` (worker). `status_views` and `messages.status_snapshot` follow with Backend-46. Needs the database reviewer |
+| 18   | Group admins: `app_chat_set_role()` (make / dismiss admin, system message); no table change | Akshara         | Backend-47    | `0045_chat_member_role`, reserved. Function only. Needs the database reviewer |
+| 19   | Calls: `calls`, `call_participants` with RLS by chat membership | Akshara         | Backend-48    | Reserved. Needs the database reviewer |
+| 20   | E2EE: `e2ee_devices`, `e2ee_one_time_keys`, `e2ee_to_device`; `conversations.e2ee_since`; `messages.ciphertext`, `algorithm`, `sender_device`, `session_id` | Akshara         | Backend-51, Backend-52 | Reserved. Needs the database reviewer |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
@@ -1809,6 +1814,9 @@ All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Perak
 | **UserStory-17** Share documents, audio, contacts, location and memories    | Everyone      | Backend-43                         | Mobile-28, Mobile-29            | D-21 (default applies) |
 | **UserStory-18** Reply and delete like WhatsApp                              | Everyone      | Backend-44                         | Mobile-30                       | —                      |
 | **UserStory-19** Status: photos, videos and text for 24 hours                | Everyone      | Backend-45, Backend-46             | Mobile-31, Mobile-32            | D-20                   |
+| **UserStory-20** Group members: Message, Info, Make admin, Remove     | Everyone      | Backend-47                         | Mobile-34                       | —                      |
+| **UserStory-21** Voice and video calls, like Instagram                  | Everyone      | Backend-48, Backend-49, Backend-50 | Mobile-35, Mobile-36, Mobile-37 | D-23                   |
+| **UserStory-22** End-to-end encrypted chats, before public launch       | Everyone      | Backend-51, Backend-52, Backend-53 | Mobile-38 … Mobile-43           | D-24, Mobile-38 spike  |
 | **UserStory-08** Sign in with a phone number _(carried from #2611.02)_       | Everyone      | Backend-02, Backend-09             | Mobile-02 (phone part)          | D-3, D-4               |
 | **UserStory-09** Prepare for an occasion _(carried)_                         | Sender        | Backend-14                         | card after D-10                 | D-10                   |
 | **UserStory-10** Public holidays in the calendar _(carried)_                 | Everyone      | Backend-16                         | none                            | D-11                   |
@@ -1845,6 +1853,13 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-44 | UserStory-18 | Reply privately, delete many, clear / delete chat       | Akshara | Normal   |    10:00 | in review  | DB review (slot 16a)                  |
 | Backend-45 | UserStory-19 | Status: post, feed, privacy, 24-hour expiry             | Akshara | Normal   |    16:00 | in review  | DB review (slot 17); D-20 confirm     |
 | Backend-46 | UserStory-19 | Status: views, viewers, replies into chat, live events  | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-45                            |
+| Backend-47 | UserStory-20 | Group admins: make/dismiss admin, member profile        | Akshara | Normal   |    06:00 | todo       | —                                     |
+| Backend-48 | UserStory-21 | Calls: API, LiveKit tokens, call lines, history         | Akshara | Normal   |    14:00 | todo       | — (D-23)                              |
+| Backend-49 | UserStory-21 | Calls: ringing (WebSocket + high-priority push)         | Akshara | Normal   |    08:00 | ⛔ blocked | Backend-48                            |
+| Backend-50 | UserStory-21 | Own LiveKit server + TURN, before launch                | Akshara | Normal   |    08:00 | ⛔ blocked | Backend-48, Backend-49; before launch |
+| Backend-51 | UserStory-22 | E2EE: key directory                                     | Akshara | Normal   |    12:00 | ⛔ blocked | Mobile-38 spike                       |
+| Backend-52 | UserStory-22 | E2EE: encrypted messages, push without text             | Akshara | Normal   |    16:00 | ⛔ blocked | Backend-51                            |
+| Backend-53 | UserStory-22 | E2EE: encrypted chat media                              | Akshara | Normal   |    08:00 | ⛔ blocked | Backend-52                            |
 | Backend-02 | UserStory-08 | OTP email / phone via `.env`                            | Akshara | Normal   |    14:00 | ⛔ blocked | D-3                                   |
 | Backend-09 | UserStory-08 | SMS provider integration                                | Akshara | Normal   |    08:00 | ⛔ blocked | D-4, Backend-02                       |
 | Backend-14 | UserStory-09 | Occasion preparation                                    | Omsai   | Normal   |    16:00 | ⛔ blocked | D-10                                  |
@@ -1872,10 +1887,20 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-31  | UserStory-19 | Status row + full-screen viewer                         | —       | Normal   |    16:00 | todo       | Backend-46 for views, reply, live     |
 | Mobile-32  | UserStory-19 | Post status, privacy, viewers list                      | —       | Normal   |    16:00 | todo       | Mobile-31; Backend-46 for viewers     |
 | Mobile-33  | UserStory-12 | Multiple photos/videos in one capsule memory            | —       | Normal   |    08:00 | todo       | Existing backend memory upload contract; no backend change |
+| Mobile-34  | UserStory-20 | Group info: member sheet (Message, Info, admin, remove) | —       | Normal   |    08:00 | ⛔ blocked | Backend-47 contract                   |
+| Mobile-35  | UserStory-21 | Calls: incoming/outgoing, ringing when app is closed    | —       | Normal   |    20:00 | ⛔ blocked | Backend-48, Backend-49 contracts      |
+| Mobile-36  | UserStory-21 | Calls: in-call screen, controls, group grid             | —       | Normal   |    16:00 | ⛔ blocked | Mobile-35                             |
+| Mobile-37  | UserStory-21 | Calls: buttons, call lines, join, call history          | —       | Normal   |    08:00 | ⛔ blocked | Mobile-35, Mobile-34                  |
+| Mobile-38  | UserStory-22 | E2EE spike: vodozemac on Android                        | —       | Normal   |    08:00 | todo       | — (can run during calls)              |
+| Mobile-39  | UserStory-22 | E2EE: device keys, Olm sessions                         | —       | Normal   |    24:00 | ⛔ blocked | Mobile-38, Backend-51 contract        |
+| Mobile-40  | UserStory-22 | E2EE: all message kinds, notifications, local search    | —       | Normal   |    24:00 | ⛔ blocked | Mobile-39, Backend-52/53 contracts    |
+| Mobile-41  | UserStory-22 | E2EE: group keys, rotate on member change               | —       | Normal   |    16:00 | ⛔ blocked | Mobile-40                             |
+| Mobile-42  | UserStory-22 | E2EE: Verify security code, key-change notices          | —       | Normal   |    08:00 | ⛔ blocked | Mobile-39                             |
+| Mobile-43  | UserStory-22 | E2EE: encrypted calls                                   | —       | Normal   |    08:00 | ⛔ blocked | Mobile-36, Mobile-39, Backend-50      |
 | Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
-**Backend total:** 318:00 across 30 tasks: new work (Backend-22 to Backend-46, all on Akshara) 260:00, carried over from #2611.02 58:00.
-**Mobile total:** 258:00 across 23 tasks: new work (Mobile-12 to Mobile-33) 246:00, carried over Mobile-02 12:00.
+**Backend total:** 390:00 across 37 tasks: new work (Backend-22 to Backend-53, all on Akshara) 332:00, carried over from #2611.02 58:00.
+**Mobile total:** 398:00 across 33 tasks: new work (Mobile-12 to Mobile-43) 386:00, carried over Mobile-02 12:00.
 **Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written, and Mobile-33 can start against the existing memory upload contract. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided. Chats additions (2026-12-16): Backend-41, Backend-43 and Backend-44 can start now; Backend-42 waits for D-22 and the Status tasks for D-20.
 
 ---
@@ -3205,6 +3230,7 @@ Acceptance criteria
 ```text
 Depends on: Backend-36, Backend-31 (push), Backend-33 (upload purposes).
 May extend migration slot 13 (media_assets.purpose 'chat' + policy) if built in the same release.
+Changes under D-24 (UserStory-22): for end-to-end encrypted messages see Backend-52.
 [UserStory-13]
 ```
 
@@ -3596,6 +3622,7 @@ Acceptance criteria
 ```text
 Depends on: Backend-36 (built), Backend-40 (PATCH /users/me). Docs tab fills in once Backend-43 is in.
 Migration slot 15, needs the database reviewer (new columns, backfill, index).
+Changes under D-24 (UserStory-22): for end-to-end encrypted messages see Backend-52.
 [UserStory-16]
 ```
 
@@ -3657,6 +3684,7 @@ Acceptance criteria
 ```text
 Blocked by decision D-22 (block and report in this release, and what the blocked person sees).
 Depends on: Backend-39 (built). Migration slot 15a, needs the database reviewer.
+Changes under D-24 (UserStory-22): for end-to-end encrypted messages see Backend-52.
 [UserStory-16]
 ```
 
@@ -3803,6 +3831,7 @@ kind voice (422), since an audio upload can be longer. A contact card's relation
 null in the message.new event, filled in GET messages. Bad input on send is now 422 (was 400).
 Depends on: Backend-36, Backend-38 (built). Decision D-21 (default applies).
 Migration slot 16, needs the database reviewer (new kinds, meta column, function).
+Changes under D-24 (UserStory-22): for end-to-end encrypted messages see Backend-52.
 [UserStory-17]
 ```
 
@@ -3949,6 +3978,7 @@ nothing: 409 code not_deletable_for_everyone with failed[]. After Clear chat you
 can no longer be deleted for everyone (they are gone for you). message.deleted keeps messageId (the
 first id) next to messageIds.
 Depends on: Backend-36 (built), Backend-41 (around=). Migration slot 16a, needs the database reviewer.
+Changes under D-24 (UserStory-22): for end-to-end encrypted messages see Backend-52.
 [UserStory-18]
 ```
 
@@ -4162,6 +4192,550 @@ Acceptance criteria
 ```text
 Depends on: Backend-45, Backend-37 (WebSocket), Backend-31 (push). Decision D-20.
 [UserStory-19]
+```
+
+---
+
+### UserStory-20 · Group members: tap a member in Group info for Message, Info, Make admin, Remove, like WhatsApp
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-20] User taps a member in Group info and gets a sheet with Message, Info and, for admins, Make / Dismiss group admin and Remove from group` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,mobile` |
+
+**Description**
+
+```text
+As a group member,
+I want to tap someone in the group's member list and see what I can do with them,
+so that I can message them privately, see their profile and, as an admin, manage the group, as on WhatsApp.
+
+Today (Mobile-21, Group info): an admin who taps a member gets the "Remove" confirmation straight away;
+anyone else who taps a member gets nothing. There is no way to make someone an admin.
+
+Acceptance criteria
+- Tapping a member (not myself) in Group info opens a sheet with their photo, name, @username
+  and About line, then:
+  - Message: opens our 1-to-1 chat. If I may not message them yet (D-19: not family, not connected),
+    the button reads "Request" and sends a chat request; "Requested" if one is already open.
+  - Info: opens their Contact info (UserStory-16), including when we have never chatted.
+  - Admins only: "Make group admin" for a member, "Dismiss as admin" for an admin.
+  - Admins only: "Remove from group" in red, with a confirmation.
+- Tapping my own row does nothing (or shows "You").
+- Promoting, dismissing and removing write a line in the chat ("Anu made Ravi an admin") and update
+  Group info live on every member's phone.
+- A group always keeps at least one admin.
+- Voice and Video buttons come with UserStory-21 (Mobile-37); "Verify security code" with UserStory-22
+  (Mobile-42). Pay is not planned. The phone number is never shown (D-19); @username is.
+- Any admin may dismiss any other admin, including the group's creator, as on WhatsApp (decided 2026-12-22).
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. Group "Avengers": A (admin), B, C. A opens Group info and taps B: sheet with Message, Info,
+   Make group admin, Remove from group.
+2. A taps "Make group admin": B shows "Admin" in the list on all three phones; the chat shows
+   "A made B an admin".
+3. C (not an admin) taps B: only Message and Info.
+4. C taps "Message" on B (family): the 1-to-1 chat opens. C taps a stranger D in the group:
+   "Request"; D sees the request under Requests.
+5. A taps "Info" on D (never chatted): D's Contact info opens with photo, @username and About.
+6. A dismisses B as admin, then tries to dismiss themselves while the only admin: refused with a message.
+7. A removes C: C leaves the list on every phone; the chat shows "A removed C".
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-47 (06:00), Mobile-34 (08:00). Total 14:00.
+Builds on UserStory-13 (groups), UserStory-14 (requests) and UserStory-16 (Contact info).
+Design: the WhatsApp group member screenshot from the lead (2026-12-22), in the MandM look.
+Decided 2026-12-22: any admin may dismiss the group's creator, as on WhatsApp.
+```
+
+The task cards for this story follow. The mobile card is Mobile-34, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+
+#### Backend-47 · Group admins: make / dismiss admin, and a member's profile from a group
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-47] Chats: PATCH member role (make / dismiss group admin) with system message and live update; member profile for Info when there is no 1-to-1 chat` | Akshara Peraka | Normal | 06:00 | `backend,chat` |
+
+**Description**
+
+```text
+Goal
+Everything the Group info member sheet (Mobile-34) needs that the API does not have yet.
+Remove from group already exists: DELETE /chats/{id}/members/{userId} (admin, Backend-36).
+
+1. Change a member's role
+- PATCH /chats/{id}/members/{userId} { role: "admin" | "member" } -> 200 { chat } (same shape as GET /chats/{id}).
+- Only an admin of a group may call it; not an admin -> 403; direct chat -> 400;
+  userId not a live member -> 404; role unchanged -> 200 with no system message.
+- Dismissing the last admin (including yourself) -> 409 "a group needs an admin".
+- The creator has no special protection: any admin may dismiss them (decided 2026-12-22).
+- New SECURITY DEFINER function app_chat_set_role(p_conv, p_user, p_role), like
+  app_chat_remove_member(): checks the caller's role, updates conversation_members.role,
+  writes a system message with action 'made_admin' or 'dismissed_admin'.
+- After the change: publish the chat update to every member (as removeMember does), so Group info
+  refreshes live. No push.
+
+2. Each member's relation, for the Message / Request button
+- GET /chats/{id}: every member gains relation (family | connected | requested | incoming | none,
+  from app_chat_relation(), Backend-39) and directChatId (our 1-to-1 chat, or null).
+  Blocked people (Backend-42) show relation "none" and no About.
+
+3. Info when we have never chatted
+- GET /users/{userId}/profile -> { id, name, username, avatarUrl, about, relation, directChatId,
+  groupsInCommon: [{ id, title, avatarUrl }] }
+- Allowed when the caller shares a live group, a vault or a direct chat with the user,
+  or the user is "connected"; otherwise 404. Never email or phone.
+- Honour blocks (Backend-42): if either side blocked the other, no avatar, About or groups.
+- If directChatId is set, the app keeps using GET /chats/{id}/info (Backend-41) for the full screen.
+
+Data (migration slot 18)
+- 0045_chat_member_role: app_chat_set_role() + grants. No table change.
+
+Acceptance criteria
+- Admin promotes and dismisses; non-admin gets 403; the last admin cannot be dismissed (409).
+- System messages "made_admin" / "dismissed_admin" appear in the chat for every member.
+- Every member's connected app receives the chat update.
+- GET /chats/{id} members carry relation and directChatId.
+- GET /users/{id}/profile works for a group co-member with no direct chat, 404 for a stranger.
+- e2e for every rule above; Postman examples for the new endpoints.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A (admin), B, C in a group. A: PATCH /chats/{g}/members/{B} { role: "admin" } -> 200, B role admin,
+   system message made_admin; C's WebSocket gets the chat update.
+2. C: PATCH /chats/{g}/members/{A} { role: "member" } -> 403.
+3. B dismisses A -> 200. B dismisses themselves (now the only admin) -> 409.
+4. A: GET /chats/{g} -> each member has relation and directChatId.
+5. A: GET /users/{C}/profile (no direct chat, shares the group) -> 200 with groupsInCommon [g].
+   A: GET /users/{X}/profile for someone with nothing in common -> 404.
+6. C blocks A: A's GET /users/{C}/profile has no avatar, About or groups.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36 (groups, roles), Backend-39 (app_chat_relation), Backend-41 (Contact info),
+Backend-42 (blocks). Migration slot 18 (function only), needs the database reviewer.
+[UserStory-20]
+```
+
+---
+
+### UserStory-21 · Voice and video calls, like Instagram
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-21] User makes voice and video calls, 1-to-1 and in groups, from a chat, Contact info or the group member sheet` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,calls,mobile` |
+
+**Description**
+
+```text
+As a user,
+I want to call the people I chat with, by voice or video, alone or as a group,
+so that I can talk to family face to face inside MandM, as on Instagram.
+
+Rules (D-23)
+- Voice and video, 1-to-1 and group. Up to 8 people on a video call.
+- Only people I may message (D-19 "allowed", not blocked, D-22) can call me or be called.
+- Built on LiveKit (WebRTC). Development and testing use the free LiveKit Cloud plan; before public
+  launch we move to our own LiveKit server (Backend-50).
+- No recording. Phone numbers are never shown on any call screen (D-19); @username and name only.
+
+Acceptance criteria
+- Voice and video buttons in the chat header, on Contact info and on the group member sheet (Mobile-34).
+- The other phone rings with a full-screen incoming call, also when locked or the app is closed.
+- Accept, decline, end; no answer in 45 s -> "Missed voice call" / "Missed video call" in the chat.
+- In a call: mute, camera on/off, switch camera, speaker, picture-in-picture; video grid in groups.
+- Someone already on a call -> the caller sees "Busy".
+- A finished call leaves a line in the chat ("Video call · 12:04") and appears in call history.
+- A group call in progress can be joined from the group chat.
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. A video-calls B (family): B's locked phone rings full screen; B accepts; both see and hear each other.
+2. A switches camera, mutes, goes to picture-in-picture; B sees the mute icon.
+3. A calls C, C does not answer: after 45 s both chats show "Missed video call"; C gets a push.
+4. B calls A while A is on a call: "Busy".
+5. A starts a group call in "Avengers" with 5 members; 2 more join later from the chat banner.
+6. D blocked A: A cannot call D (no call buttons; API 403).
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Backend-48 (14:00), Backend-49 (08:00), Backend-50 (08:00, before launch),
+Mobile-35 (20:00), Mobile-36 (16:00), Mobile-37 (08:00). Total 74:00.
+Decision: D-23. Encrypted calls come with UserStory-22 (Mobile-43).
+Free LiveKit Cloud plan: about 5,000 participant-minutes a month; calls stop when it runs out.
+Move to our own server (Backend-50) before outside testers or users would use that up.
+```
+
+The task cards for this story follow. The mobile cards are Mobile-35 to Mobile-37, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+
+#### Backend-48 · Calls: API, LiveKit tokens, call lines in the chat, call history
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-48] Calls: start, accept, decline, end, ring timeout and busy; LiveKit room tokens; call system messages and call history` | Akshara Peraka | Normal | 14:00 | `backend,chat,calls` |
+
+**Description**
+
+```text
+Goal
+Our backend decides who may call whom and hands out LiveKit tokens. Audio and video never pass
+through our API: they go between the phones and LiveKit.
+
+Config
+- LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET (.env). Development: LiveKit Cloud free project.
+- livekit-server-sdk (Node) for tokens and room management. Tokens: 10 minutes, one room, one identity.
+
+Endpoints
+- POST /chats/{id}/calls { type: "voice" | "video" } -> 201 { call, token, url }
+  - caller must be a live member; direct chat: the other person must be "allowed" (D-19) and not
+    blocked (D-22) -> otherwise 403. Group: max 8 participants on video (D-23).
+  - the other person already ringing or in a call -> 409 "busy" (direct chats).
+  - a group call already in progress in this chat -> 200 with that call (join it instead).
+- POST /calls/{id}/accept -> { call, token, url }
+- POST /calls/{id}/decline -> 204 (direct: ends the call as "declined").
+- POST /calls/{id}/end -> 204 (direct: ends for both; group: I leave; last one out ends it).
+- POST /calls/{id}/token -> { token } (refresh, rejoin after a network drop).
+- GET /calls?cursor=&limit= -> my call history: { id, chatId, type, direction, status
+  (missed | declined | answered | cancelled), startedAt, durationSec, peers[] }.
+- LiveKit webhook POST /webhooks/livekit (signature checked): participant_joined/left, room_finished
+  -> keeps the call state right when a phone dies mid-call.
+
+Ringing timeout
+- A worker job ends a call nobody answered after 45 s with status "missed".
+
+Chat lines
+- System messages "call" with meta { callId, type, status, durationSec }: one per call, written when
+  it ends ("Missed voice call", "Video call · 12:04").
+
+Data (migration slot 19)
+- calls: id, conversation_id, type, started_by, status (ringing | ongoing | ended), end_reason,
+  room_name, created_at, answered_at, ended_at.
+- call_participants: call_id, user_id, state (ringing | joined | left | declined | missed),
+  joined_at, left_at. RLS: members of the chat only.
+
+Acceptance criteria
+- Every rule above has an e2e test (LiveKit calls mocked); tokens are never issued to non-members.
+- Call history and chat lines are right for answered, declined, missed and cancelled calls.
+- Postman folder with examples for every endpoint.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A: POST /chats/{AB}/calls { type: "video" } -> 201 with token; B: POST /calls/{id}/accept -> token.
+2. A: POST /calls/{id}/end -> chat line "Video call" with duration; both GET /calls list it as answered.
+3. A calls C, nobody answers -> 45 s later status missed, chat line "Missed video call".
+4. B calls A while A is in the call with C -> 409 busy.
+5. D (blocked A) -> A: POST /chats/{AD}/calls -> 403.
+6. Group of 10: the 9th person joining a video call -> 409 "call is full".
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-36 (chats), Backend-39 (relation), Backend-42 (blocks). Decision: D-23.
+Migration slot 19, needs the database reviewer.
+[UserStory-21]
+```
+
+---
+
+#### Backend-49 · Calls: ringing through WebSocket and high-priority push
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-49] Calls: call.* WebSocket events and high-priority FCM data push so the phone rings even when the app is closed` | Akshara Peraka | Normal | 08:00 | `backend,chat,calls,push` |
+
+**Description**
+
+```text
+Goal
+Make the other phone ring at once, whether the app is open, in the background or killed.
+
+WebSocket events (Backend-37 gateway)
+- call.ringing (to callees: call, caller, type), call.accepted, call.declined, call.ended
+  (with end_reason), call.participant (group join/leave).
+
+Push (Backend-31 devices)
+- FCM data message, priority high, TTL 45 s: { kind: "call", callId, chatId, type, caller{name, avatarUrl} }.
+  No notification block: the app builds the full-screen incoming call itself.
+- call.ended / missed -> a normal push "Missed video call from Anu" (respects mute, Backend-36).
+- Never push to a blocked person; never include a phone number.
+
+Acceptance criteria
+- With the app killed, the push arrives within 2 s on a test device.
+- Cancelling before answer sends call.ended so the ringing stops on every phone.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. B's app is killed; A calls B -> B's device log shows the high-priority data push.
+2. A hangs up before B answers -> B gets call.ended (or the missed push) and stops ringing.
+3. B muted the chat -> no missed-call push, the chat line still appears.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-48, Backend-37 (WebSocket), Backend-31 (push). Decision: D-23.
+[UserStory-21]
+```
+
+---
+
+#### Backend-50 · Calls: our own LiveKit server and TURN, before public launch
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-50] Calls: self-hosted LiveKit server with TURN, load test, and switch the app from LiveKit Cloud before launch` | Akshara Peraka | Normal | 08:00 | `backend,calls,devops` |
+
+**Description**
+
+```text
+Goal
+Stop depending on the free LiveKit Cloud plan (D-23) before public launch or before testers use up
+its monthly minutes.
+
+Work
+- LiveKit server (Apache-2.0) in Docker on our server, with its built-in TURN (TLS on 443 and UDP),
+  a domain and certificate, Redis (already there for chats).
+- Firewall: UDP port range for media, TCP 7881, TURN/TLS 443.
+- Webhook to POST /webhooks/livekit; same API key/secret pattern as Cloud.
+- Switch = change LIVEKIT_URL / keys in .env. No app release needed.
+- Monitoring: CPU, bandwidth, active rooms; alert on high packet loss.
+- Load test: 20 parallel 1-to-1 video calls and 2 group calls of 8 (LiveKit load tester).
+
+Acceptance criteria
+- Calls work on mobile data and on Wi-Fi behind a strict firewall (TURN).
+- Load test passes without dropped calls; bandwidth cost per call-hour written down.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Point staging at the new server; make a 1-to-1 video call on mobile data and on office Wi-Fi.
+2. Block UDP on one phone's network: the call still connects through TURN/TLS.
+3. Run the load test and record CPU, bandwidth and quality.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-48, Backend-49. Do before public launch. Decision: D-23.
+[UserStory-21]
+```
+
+---
+
+### UserStory-22 · End-to-end encrypted chats, before public launch
+
+| Summary | Assign To | Priority | Milestone | Estimate | Tags |
+| --- | --- | --- | --- | --- | --- |
+| `[UserStory-22] Chats and calls are end-to-end encrypted: only the people in the chat can read messages and see media; the server cannot` | Akshara Peraka | Normal | MandM-Release-2 | — | `user-story,chat,security,mobile` |
+
+**Description**
+
+```text
+As a user,
+I want my messages, photos, voice notes and calls to be readable only by the people in the chat,
+so that not even MandM can read them.
+
+Rules (D-24, replaces the encryption part of D-18)
+- Library: vodozemac (Apache-2.0): Olm for 1-to-1 sessions, Megolm for groups (sender keys).
+- One phone per account in this release. A new phone gets new keys; old messages are not moved to it.
+- Messages sent before the switch stay as they are (readable, not end-to-end); a line in each chat
+  says "Messages and calls are now end-to-end encrypted".
+- Status (D-20) stays as it is, not end-to-end encrypted.
+- From now on, no new feature may read message text on the server.
+
+Acceptance criteria
+- New messages of every kind (text, photo, video, voice, document, audio, contact, location, memory,
+  reply) are stored on the server only as ciphertext; media files are encrypted before upload.
+- Push notifications carry no message text; the phone decrypts and shows the preview.
+- Search in a chat and the Links tab work on the phone.
+- A removed group member cannot read messages sent after removal.
+- "Verify security code" (QR and 60-digit number) on Contact info and the member sheet;
+  "security code changed" line in the chat when someone's keys change.
+- Calls are end-to-end encrypted too (Mobile-43).
+```
+
+**Steps To Reproduce** (how to check the story is done)
+
+```text
+1. A sends B "Hi" and a photo. In the database: messages row and media file are unreadable ciphertext.
+2. B's phone shows "Hi" and the photo; the push preview reads "A: Hi" though the push payload has no text.
+3. Group of 5: remove E; E's phone cannot decrypt the next message.
+4. A and B scan each other's security code: "Verified".
+5. B reinstalls the app: A sees "B's security code changed".
+6. Search "Hi" in the chat on B's phone finds the message.
+```
+
+**Additional Information**
+
+```text
+Tasks under this story: Mobile-38 spike (08:00), Backend-51 (12:00), Backend-52 (16:00), Backend-53 (08:00),
+Mobile-39 (24:00), Mobile-40 (24:00), Mobile-41 (16:00), Mobile-42 (08:00), Mobile-43 (08:00). Total 124:00.
+Decision: D-24. Order: after UserStory-21 (calls), before public launch. The spike can run during calls.
+Changes to built cards (server can no longer read new messages): Backend-38 (push without text),
+Backend-41 (search and links move to the phone), Backend-42 (report attaches messages from the
+reporter's phone), Backend-43 / Backend-44 (meta and reply previews inside the ciphertext).
+Not in this release: encrypted chat backup, several devices per account.
+```
+
+The task cards for this story follow. The mobile cards are Mobile-38 to Mobile-43, in [Mobile tasks for MandM-Release-2](#mobile-tasks-for-mandm-release-2).
+
+#### Backend-51 · End-to-end encryption: key directory
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-51] E2EE: devices upload identity and one-time keys; others fetch them to start an Olm session` | Akshara Peraka | Normal | 12:00 | `backend,chat,security` |
+
+**Description**
+
+```text
+Goal
+A public key directory so phones can start encrypted sessions (D-24, vodozemac Olm).
+
+Endpoints
+- PUT /e2ee/keys { deviceId, identityKey (curve25519), signingKey (ed25519), fallbackKey, signatures }
+  -> replaces my device's keys (one device per account: a new device replaces the old one and
+  marks my keys "changed" for my contacts).
+- POST /e2ee/one-time-keys { keys: [...] } (up to 100) and GET /e2ee/one-time-keys/count.
+- POST /e2ee/claim { userIds: [...] } -> per user: device, identity/signing keys, one one-time key
+  (claimed once, deleted) or the fallback key. Only for users I may message (D-19) or share a chat with.
+- GET /e2ee/keys/{userId} -> identity keys (for the security code), keysChangedAt.
+- WS event e2ee.keys_changed { userId } to people who share a chat with them.
+
+Data (migration slot 20, keys part)
+- e2ee_devices (user_id PK, device_id, identity_key, signing_key, fallback_key, created_at).
+- e2ee_one_time_keys (user_id, key_id, key) ; RLS: owner writes, reads only through claim function.
+
+Acceptance criteria
+- A one-time key is handed out at most once; fallback key used when none are left.
+- Signatures checked on upload; claim refused for strangers and blocked users.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A uploads keys and 50 one-time keys; B claims A -> one key; count drops to 49.
+2. Claim 50 more times -> fallback key returned.
+3. A uploads keys from a new device -> B gets e2ee.keys_changed.
+4. Stranger X claims A -> 403.
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-38 spike (key formats). Decision: D-24. Migration slot 20, database reviewer.
+[UserStory-22]
+```
+
+---
+
+#### Backend-52 · End-to-end encryption: store and forward encrypted messages
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-52] E2EE: messages carry ciphertext only; to-device key messages; push without text; server search and links off for encrypted messages` | Akshara Peraka | Normal | 16:00 | `backend,chat,security` |
+
+**Description**
+
+```text
+Goal
+The server stores and forwards encrypted messages without being able to read them (D-24).
+
+Changes
+- conversations.e2ee_since (timestamp): set when the switch happens; messages after it must be encrypted.
+- messages: ciphertext (text), algorithm ("m.olm" | "m.megolm"), sender_device, session_id.
+  body, meta, links and reply_snapshot stay NULL for encrypted messages. kind stays in clear
+  (needed for the list icon and counts); deleted_for_everyone, receipts and reactions unchanged.
+- To-device messages (Olm-encrypted Megolm room keys): POST /e2ee/to-device { messages: [{ userId, ciphertext }] },
+  delivered by WS event e2ee.to_device and fetched with GET /e2ee/to-device?since=, deleted once acknowledged.
+- POST /chats/{id}/messages rejects plaintext body in an encrypted chat (400).
+- Push (Backend-38): for encrypted messages send a data push { chatId, messageId } with no text; the app decrypts.
+- Backend-41: GET /chats/{id}/messages/search and the links tab return only pre-switch messages;
+  media counts still work (kind is clear).
+- Backend-42 report: accepts { messages: [{ id, plaintext }] } supplied by the reporter.
+
+Data (migration slot 20, messages part)
+
+Acceptance criteria
+- No new message in an encrypted chat has body/meta/links readable on the server (e2e checks columns).
+- Old messages keep working; chat list, receipts, delete for everyone, clear chat unchanged.
+- Push payloads for encrypted messages contain no text.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Switch a chat to E2EE; send ciphertext -> stored; GET messages returns ciphertext only.
+2. POST a plaintext body to that chat -> 400.
+3. Inspect the FCM payload -> chatId and messageId only.
+4. Search in the chat -> only messages before e2ee_since.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-51. Changes Backend-38, 41, 42, 43, 44 behaviour for encrypted messages. Decision: D-24.
+[UserStory-22]
+```
+
+---
+
+#### Backend-53 · End-to-end encryption: encrypted photos, videos and files
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-53] E2EE: uploads of encrypted chat media (no server thumbnails or transcoding), sizes and expiry unchanged` | Akshara Peraka | Normal | 08:00 | `backend,chat,media,security` |
+
+**Description**
+
+```text
+Goal
+Chat files are encrypted on the phone (AES-256-CTR + SHA-256, key and hash inside the encrypted
+message); the server stores bytes it cannot open.
+
+Changes
+- POST /uploads purpose "chat_e2ee": content type application/octet-stream, size limits as D-21,
+  no thumbnail, no transcoding, no virus scan of contents (type check moves to the phone).
+- The encrypted thumbnail is a second small upload referenced from the message.
+- Media Hub (Backend-34/35) never lists chat_e2ee files (already chat-only; confirm with a test).
+- Storage usage still counts the encrypted size.
+
+Acceptance criteria
+- A downloaded chat_e2ee file is unreadable without the key from the message.
+- Thumbnails never generated server-side for chat_e2ee.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Upload an encrypted photo with purpose chat_e2ee -> stored; download returns the same ciphertext.
+2. No thumbnail job is queued for it.
+3. A 101 MB encrypted document -> 422 (D-21 limit).
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-52, Backend-38 (upload pipeline). Decision: D-24.
+[UserStory-22]
 ```
 
 ---
@@ -5438,6 +6012,441 @@ needed. Depends on the existing memory upload and capsule APIs.
 
 ---
 
+#### Mobile-34 · Group info: member sheet with Message, Info, Make / Dismiss admin, Remove
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-34] Group info: tap a member for a sheet with Message / Request, Info, Make or Dismiss group admin, Remove from group` | — | Normal | 08:00 | `mobile,chat` |
+
+**Description**
+
+```text
+Story: UserStory-20. Builds on Mobile-21 (GroupInfoScreen), Mobile-24 (requests), Mobile-26 (Contact info).
+
+Today GroupInfoScreen opens the Remove dialog when an admin taps a member, and does nothing for
+anyone else. Replace that with a member sheet.
+
+Behaviour
+1. Tap a member row (not "You") -> bottom sheet: large avatar (tap = full screen), name,
+   @username, About line. No phone number, no email.
+2. Buttons row: Message (relation family / connected -> opens directChatId, or POST /chats/direct);
+   none -> "Request" (POST /chat-requests); requested -> "Requested" (disabled);
+   incoming -> "Accept".
+3. Rows:
+   - Info -> Contact info (Mobile-26) when directChatId is set; otherwise a profile screen from
+     GET /users/{id}/profile (photo, name, @username, About, Groups in common).
+   - Admins only: "Make group admin" / "Dismiss as admin" (PATCH /chats/{id}/members/{userId}).
+   - Admins only: "Remove from group" (red), with the existing confirmation dialog.
+4. Long-press on a member row opens the same sheet.
+5. After a change the list updates (admin badge, member gone) from the response and from the live
+   chat update; the system line shows in the chat ("Anu made Ravi an admin").
+6. Errors as plain messages: 403 "Only admins can do this", 409 "A group needs at least one admin",
+   network error with retry. Buttons disabled while a change is in flight.
+7. Voice and Video are added by Mobile-37 (UserStory-21), "Verify security code" by Mobile-42
+   (UserStory-22). Pay is not planned.
+
+Acceptance criteria
+- An admin sees Message, Info, Make/Dismiss admin and Remove; a member sees Message and Info.
+- Message opens the chat for family/connected and sends a request for anyone else.
+- Admin changes show on every member's phone without a refresh.
+- TalkBack reads each row; the sheet works in light and dark themes.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. As an admin, open Group info, tap a member: four actions. Make group admin -> "Admin" label appears.
+2. As a non-admin, tap the same member: only Message and Info.
+3. Tap Message on a family member -> 1-to-1 chat opens. On a stranger -> "Request", then "Requested".
+4. Tap Info on someone you never chatted with -> profile with Groups in common.
+5. As the only admin, Dismiss yourself -> "A group needs at least one admin".
+6. Remove a member -> confirmation -> they disappear on both phones.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-47 contract, Mobile-21, Mobile-24, Mobile-26.
+Files: feature/chats/ui/GroupInfoScreen.kt, GroupInfoViewModel.kt, domain/ChatInfo.kt.
+[UserStory-20]
+```
+
+---
+
+#### Mobile-35 · Calls: incoming and outgoing call screens, ringing when the app is closed
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-35] Calls: outgoing and full-screen incoming call with Android telecom integration, foreground service and permissions` | — | Normal | 20:00 | `mobile,calls` |
+
+**Description**
+
+```text
+Story: UserStory-21. Decision D-23.
+
+Behaviour
+1. Outgoing: tap Voice/Video -> POST /chats/{id}/calls -> "Calling…" screen with avatar, name,
+   @username (never a phone number), cancel button; 409 busy -> "Busy"; 403 -> plain message.
+2. Incoming: the high-priority push (Backend-49) or WS call.ringing shows a full-screen incoming call
+   (CallStyle notification + full-screen intent), also on the lock screen, with Accept / Decline.
+3. Android telecom integration (androidx.core.telecom): the system knows we are in a call (Bluetooth
+   headset buttons, other calls, audio focus).
+4. Foreground service of type phoneCall (+ microphone, camera for video) for the whole call.
+5. Permissions: microphone, camera (video), notifications, full-screen intent (Android 14+), asked
+   in context with an explanation; denied -> plain message with a link to settings.
+6. Ringtone and vibration respect the phone's ringer mode; stop on call.ended / cancel / timeout.
+7. Connect to LiveKit (io.livekit:livekit-android) with the token and URL from the API.
+
+Acceptance criteria
+- Incoming call rings with the app killed and the phone locked, on Android 10 to 15.
+- Decline, cancel and the 45 s timeout stop ringing on every device.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Kill the app on B; A calls B -> B's locked phone shows the full-screen call; Accept connects.
+2. A cancels before B answers -> B stops ringing.
+3. B on a normal phone call -> A's MandM call to B: B sees it as a waiting call (telecom).
+4. Deny the microphone permission -> plain message, no crash.
+```
+
+**Additional Information**
+
+```text
+Depends on: Backend-48, Backend-49 contracts, Mobile-16 (FCM). [UserStory-21]
+```
+
+---
+
+#### Mobile-36 · Calls: in-call screen, controls, group video grid
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-36] Calls: in-call screen with mute, camera, switch camera, speaker, picture-in-picture, group grid up to 8, reconnect` | — | Normal | 16:00 | `mobile,calls` |
+
+**Description**
+
+```text
+Story: UserStory-21.
+
+Behaviour
+1. Voice: avatar, name, timer, mute, speaker, switch to video, end.
+2. Video: remote video full screen, my preview in a corner (drag), mute, camera on/off, switch camera,
+   speaker/earpiece/Bluetooth, end.
+3. Group: grid of up to 8 tiles (active speaker highlighted), names on tiles, "joining…" states.
+4. Picture-in-picture when leaving the app during a video call; ongoing-call notification to return.
+5. Network change (Wi-Fi <-> mobile data): reconnect automatically; "Reconnecting…" banner;
+   token refresh through POST /calls/{id}/token.
+6. Proximity sensor turns the screen off on voice calls at the ear.
+7. Light and dark themes; TalkBack labels on every control.
+
+Acceptance criteria
+- Turning Wi-Fi off mid-call keeps the call going on mobile data within 5 s.
+- A group call with 8 video tiles stays smooth on a mid-range phone.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Video call: try every control; the other side sees the mute icon and camera off.
+2. Press Home during video: picture-in-picture; tap it to return.
+3. Switch Wi-Fi off mid-call: "Reconnecting…", then the call continues.
+4. Group call with 8 people: grid shows all, speaker highlighted.
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-35, Backend-48 contract. [UserStory-21]
+```
+
+---
+
+#### Mobile-37 · Calls: call buttons, call lines in the chat, call history
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-37] Calls: Voice/Video buttons in chat header, Contact info and member sheet; call lines in chats; join a group call; call history` | — | Normal | 08:00 | `mobile,calls` |
+
+**Description**
+
+```text
+Story: UserStory-21.
+
+Behaviour
+1. Voice and Video buttons: chat header (1-to-1 and group), Contact info (Mobile-26) and the group
+   member sheet (Mobile-34). Hidden when I may not call (stranger, blocked).
+2. Call lines in the chat ("Missed voice call", "Video call · 12:04"); tap = call back.
+3. Group chat: "Ongoing call · Join" banner while a group call runs.
+4. Call history: a "Calls" list (from the Chats tab overflow menu) from GET /calls with
+   missed calls in red and a call-back button.
+
+Acceptance criteria
+- Buttons appear only where calling is allowed.
+- Missed calls show in the chat and in the history.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Open Contact info and the member sheet: Voice and Video present; for a stranger: absent.
+2. Miss a call: red "Missed video call" line; tap -> calls back.
+3. Group call running: banner "Join" in the group chat.
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-35, Mobile-34, Mobile-26, Backend-48 contract. [UserStory-21]
+```
+
+---
+
+#### Mobile-38 · E2EE spike: vodozemac on Android
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-38] E2EE spike: build vodozemac for Android with UniFFI, encrypt between two emulators, measure app size, confirm licence` | — | Normal | 08:00 | `mobile,security,spike` |
+
+**Description**
+
+```text
+Story: UserStory-22. Decision D-24. Can run while calls (UserStory-21) are being built.
+
+Work
+1. Build vodozemac (Rust) for arm64-v8a, armeabi-v7a, x86_64 with Kotlin bindings (UniFFI),
+   or reuse a maintained binding if one fits.
+2. Olm session between two emulators: encrypt, decrypt, one-time key exhaustion, fallback key.
+3. Megolm: one outbound session, three inbound; rotate.
+4. Measure APK/AAB size increase and encrypt/decrypt time for 1,000 messages.
+5. Confirm the licence (Apache-2.0) of vodozemac and of every binding/dependency; add notices to
+   the app's open-source licences screen.
+6. Write the key formats Backend-51 needs.
+
+Output
+A short note in Docs/development (findings, size, speed, chosen binding) and a sample module.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Run the sample: two emulators exchange encrypted messages and decrypt them.
+2. Check the size report and the licence list.
+```
+
+**Additional Information**
+
+```text
+Blocks: Backend-51, Mobile-39. [UserStory-22]
+```
+
+---
+
+#### Mobile-39 · E2EE: keys on the phone and 1-to-1 encrypted sessions
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-39] E2EE: create and protect device keys (Android Keystore), upload keys, start Olm sessions, to-device messages` | — | Normal | 24:00 | `mobile,chat,security` |
+
+**Description**
+
+```text
+Story: UserStory-22.
+
+Behaviour
+1. On first sign-in after the update: create the device's identity keys and 100 one-time keys,
+   upload (Backend-51); keep the one-time key count topped up.
+2. Store the vodozemac account and sessions in an encrypted local database; the database key is
+   wrapped by the Android Keystore. Excluded from Android auto-backup.
+3. Claim keys and create Olm sessions on demand; handle e2ee.keys_changed.
+4. Send and receive to-device messages (used for Megolm room keys, Mobile-41).
+5. Sign out / reinstall: keys are gone; next sign-in creates new ones (contacts see "security code changed").
+
+Acceptance criteria
+- Keys never leave the phone in plain form; the database cannot be read on a rooted copy without the Keystore.
+- Sessions survive app restarts and updates.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Install, sign in -> keys uploaded; count 100.
+2. Two phones exchange a to-device message.
+3. Restart and update the app -> sessions still work.
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-38, Backend-51 contract. [UserStory-22]
+```
+
+---
+
+#### Mobile-40 · E2EE: encrypt and decrypt every message kind, search on the phone, notifications
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-40] E2EE: encrypt/decrypt all message kinds and media, decrypt in push notifications, local search and links` | — | Normal | 24:00 | `mobile,chat,security` |
+
+**Description**
+
+```text
+Story: UserStory-22.
+
+Behaviour
+1. Every kind (text, photo, video, voice, document, audio, contact, location, memory, reply) is put
+   in one JSON payload and encrypted; body/meta never sent in clear.
+2. Media: encrypt the file (AES-256-CTR, random key, SHA-256) before POST /uploads purpose chat_e2ee
+   (Backend-53); encrypted thumbnail; decrypt after download; cache decrypted files in app storage only.
+3. Push: on { chatId, messageId } fetch and decrypt, then show "Anu: Hi"; if it cannot be decrypted
+   in time, show "New message".
+4. Local search: full-text index (Room FTS) of decrypted messages; Search in chat (Mobile-27) and the
+   Links tab use it for encrypted messages, the API for older ones.
+5. "Messages and calls are now end-to-end encrypted" line in every chat at the switch.
+6. A message that cannot be decrypted shows "Waiting for this message…" and retries when keys arrive.
+
+Acceptance criteria
+- Every kind round-trips between two phones; the server only ever receives ciphertext.
+- Search finds encrypted messages; notifications show the decrypted preview.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Send one message of every kind A -> B; all display correctly.
+2. Capture the HTTP traffic: no message text or file content in clear.
+3. App killed on B: push shows "A: Hi".
+4. Search a word from an encrypted message: found.
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-39, Backend-52, Backend-53 contracts. [UserStory-22]
+```
+
+---
+
+#### Mobile-41 · E2EE: group encryption and new keys when members change
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-41] E2EE: Megolm group sessions, share room keys over Olm, rotate on member removal and every 100 messages / 7 days` | — | Normal | 16:00 | `mobile,chat,security` |
+
+**Description**
+
+```text
+Story: UserStory-22.
+
+Behaviour
+1. Each sender keeps an outbound Megolm session per group and shares its key with every member's
+   device over Olm to-device messages (Mobile-39).
+2. Rotate (new session) when someone leaves or is removed, after 100 messages or 7 days.
+3. A new member gets keys only for messages sent after joining (matches the join window, Backend-36).
+4. Missing key -> request it from the sender's device; show "Waiting for this message…".
+
+Acceptance criteria
+- A removed member cannot decrypt messages sent after removal.
+- A new member cannot decrypt messages sent before joining.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Group of 5 chats normally.
+2. Remove E; send a message -> E's phone cannot decrypt it.
+3. Add F; F sees only messages after joining.
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-39, Mobile-40, Backend-47 (member changes). [UserStory-22]
+```
+
+---
+
+#### Mobile-42 · E2EE: Verify security code and key-change notices
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-42] E2EE: Verify security code screen (QR + 60-digit number) on Contact info and member sheet; "security code changed" lines` | — | Normal | 08:00 | `mobile,chat,security` |
+
+**Description**
+
+```text
+Story: UserStory-22.
+
+Behaviour
+1. "Encryption" row on Contact info (Mobile-26) and "Verify security code" on the member sheet
+   (Mobile-34): QR code and 60-digit number from both identity keys (GET /e2ee/keys/{userId}).
+2. Scan the other phone's QR -> "Verified" (stored locally); mismatch -> warning.
+3. e2ee.keys_changed -> a line in our chats "Anu's security code changed. Tap to verify."
+4. Contact info's "not end-to-end encrypted" note (D-18) is removed for encrypted chats.
+
+Acceptance criteria
+- Both phones show the same number; scanning confirms it.
+- Reinstalling on one side shows the change line on the other.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A and B open Verify security code: same number; scan -> Verified.
+2. B reinstalls: A's chat shows "B's security code changed".
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-39, Mobile-26, Mobile-34. [UserStory-22]
+```
+
+---
+
+#### Mobile-43 · E2EE: encrypted calls
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Mobile-43] E2EE: encrypt call audio and video with LiveKit end-to-end encryption; call key sent over the encrypted chat` | — | Normal | 08:00 | `mobile,calls,security` |
+
+**Description**
+
+```text
+Story: UserStory-22 (needs UserStory-21). Before public launch, after Backend-50.
+
+Behaviour
+1. The caller creates a random call key and sends it to the callees as an encrypted to-device message
+   (Olm, Mobile-39) with the callId.
+2. LiveKit end-to-end encryption (frame encryption) uses that key; LiveKit's server only forwards
+   encrypted frames.
+3. Group calls: new key when someone leaves the call.
+4. Lock icon and "End-to-end encrypted" on the call screen.
+
+Acceptance criteria
+- A participant without the key sees and hears nothing.
+- Calls still connect within 3 s on a normal network.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. Video call A <-> B: works, lock icon shown.
+2. Join the room with a test client that has a token but no key: no audio or video.
+```
+
+**Additional Information**
+
+```text
+Depends on: Mobile-36, Mobile-39, Backend-50. [UserStory-22]
+```
+
+---
+
+
+
 
 | Story                             | Mobile task                         | Note                                                                             |
 | --------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------- |
@@ -5568,3 +6577,5 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-16 | **Backend-44 built: richer reply quotes, reply privately, delete up to 100, clear chat, delete chat**, migration `0043_chat_clear_reply` (slot 16a). Every replyTo now has senderId, text (200), thumbnailUrl, fileName, deleted and, for a private reply, the group's chatId (kept as a copy in `messages.reply_snapshot`). `POST /messages/delete` (for everyone is all or nothing, one `message.deleted` per chat with `messageIds`); `deletedByMe` on every message. `POST /chats/{id}/clear` and `DELETE /chats/{id}?for=me` (groups: leave first, 409 `must_leave_first`) for me only: the reading window starts at the clear, so messages, search, media, unread and push badge all agree. e2e 688/688, unit 137/137. |
 | 2026-12-16 | **Backend-45 built: Status — post photo, video and text updates, feed, privacy, mute, 24-hour expiry**, migration `0044_statuses` (slot 17, Backend-45 part), on the D-20 defaults. `POST /uploads` purpose `status` (photo 16 MB, video 64 MB and 30 s); `POST /statuses` (idempotent on clientId, 30 per 24 h, audience fixed at post time), `GET /statuses/feed` (mine, recent, muted), `GET /statuses/users/{id}`, `DELETE /statuses/{id}`, `GET`/`PUT /statuses/privacy` (contacts / except / only, up to 500 of my contacts), `PUT`/`DELETE /statuses/mutes/{userId}`. RLS shows an update only to its author or its audience while live and unblocked; files follow it. Worker `status_cleanup` every 15 minutes removes files at expiry (and never-posted uploads after 24 h) and rows 30 days later. Status files stay out of the Media Hub, timeline and search. e2e 706/706, unit 145/145. |
 | 2026-12-17 | **Mobile-31 and Mobile-32 unblocked for their Backend-45 parts.** Status row, viewer, mute, posting photo / video / text, Status privacy and My status with delete can be built now against Backend-45 (Postman folder 1o); views, viewers list, replies and live `status.*` events wait for Backend-46. Cards list the background and font tokens and the error codes. |
+| 2026-12-22 | **Group members like WhatsApp.** New story **UserStory-20**: tapping a member in Group info opens a sheet with Message (or Request, D-19), Info, and for admins Make / Dismiss group admin and Remove from group. Today an admin's tap goes straight to Remove and a member's tap does nothing. New tasks **Backend-47** `PATCH /chats/{id}/members/{userId} { role }` with `made_admin` / `dismissed_admin` system messages and at least one admin per group, `relation` and `directChatId` on group members, `GET /users/{id}/profile` for Info without a 1-to-1 chat (06:00, Akshara Peraka) and **Mobile-34** the member sheet (08:00, owner not yet assigned). Voice, Video, Pay and Verify security code are out of scope (D-18). Migration slot 18 reserved (`0045_chat_member_role`, function only). To confirm: may any admin dismiss the group's creator. Backend total 318:00 → 324:00, mobile total 258:00 → 266:00. |
+| 2026-12-22 | **Calls and end-to-end encryption planned; group creator and phone-number rules decided.** New decisions **D-23** (voice and video calls like Instagram: 1-to-1 and groups up to 8 on video, LiveKit, free LiveKit Cloud plan for development and testing, own LiveKit server before public launch, no recording) and **D-24** (chats and calls end-to-end encrypted before public launch, right after calls, with vodozemac; replaces the encryption answer of D-18). D-19 now states that a phone number or email is never shown, only name and @username. UserStory-20: any admin may dismiss the group creator; Voice/Video and Verify security code are no longer out of scope but come with the new stories. New story **UserStory-21** calls: **Backend-48** calls API (14:00), **Backend-49** ringing (08:00), **Backend-50** own LiveKit server before launch (08:00), **Mobile-35** incoming/outgoing (20:00), **Mobile-36** in-call screen (16:00), **Mobile-37** buttons, call lines, history (08:00). New story **UserStory-22** end-to-end encryption: **Mobile-38** vodozemac spike (08:00), **Backend-51** key directory (12:00), **Backend-52** encrypted messages (16:00), **Backend-53** encrypted media (08:00), **Mobile-39** keys and sessions (24:00), **Mobile-40** all message kinds, notifications, local search (24:00), **Mobile-41** group keys (16:00), **Mobile-42** Verify security code (08:00), **Mobile-43** encrypted calls (08:00). Backend-38, 41, 42, 43 and 44 note their D-24 changes. Migration slots 19 and 20 reserved. Backend total 324:00 → 390:00, mobile total 266:00 → 398:00. |
