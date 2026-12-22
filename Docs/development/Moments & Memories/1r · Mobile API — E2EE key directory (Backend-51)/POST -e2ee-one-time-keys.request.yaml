@@ -1,0 +1,28 @@
+$kind: http-request
+name: "POST /e2ee/one-time-keys"
+description: "Upload 1 to 100 signed one-time keys for your current device (after PUT /e2ee/keys). Each signature signs \"mm-e2ee-otk-v1\\n<userId>\\n<deviceId>\\n<keyId>\\n<key>\" with signingKey; the sample script makes them. A keyId already stored with the same key is ignored (safe retry); with a different key: 409 key_id_taken. Not your current device: 409 device_mismatch. At most 500 stored. Returns how many are left. Upload more when GET /e2ee/one-time-keys/count drops (e.g. below 20)."
+url: "{{baseUrl}}/api/v1/e2ee/one-time-keys"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "deviceId": "PIXEL7_3F2A",
+      "keys": [
+        {
+          "keyId": "AAAAAAAAAAI",
+          "key": "AkkrmsGEcgQ4GfsdXr23xPBna4FHKxgGONSkGYLkP2U",
+          "signature": "P8zAwvCYMF35ZlXXdnVYeWYSFFIlKXd3m6WIowX4MQws1BsT23SS69XYFYi/QsE70CFDqBnYILbxYpZwU3UTCg"
+        }
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/POST -e2ee-one-time-keys.resources/examples
+order: 2000

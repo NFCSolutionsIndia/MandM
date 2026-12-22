@@ -1,0 +1,38 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/e2ee/one-time-keys"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "deviceId": "PIXEL7_3F2A",
+        "keys": [
+          {
+            "keyId": "AAAAAAAAAAI",
+            "key": "AkkrmsGEcgQ4GfsdXr23xPBna4FHKxgGONSkGYLkP2U",
+            "signature": "P8zAwvCYMF35ZlXXdnVYeWYSFFIlKXd3m6WIowX4MQws1BsT23SS69XYFYi/QsE70CFDqBnYILbxYpZwU3UTCg"
+          }
+        ]
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Validation failed",
+        "errors": [
+          {
+            "field": "keys.0.signature",
+            "message": "signature does not verify with signingKey"
+          }
+        ]
+      }
+order: 2000

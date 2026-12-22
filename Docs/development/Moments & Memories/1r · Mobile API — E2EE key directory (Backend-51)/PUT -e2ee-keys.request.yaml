@@ -1,0 +1,29 @@
+$kind: http-request
+name: "PUT /e2ee/keys"
+description: "Publish this device's identity keys and fallback key (vodozemac Account: curve25519 identity, ed25519 signing, fallback key). Make the body with node scripts/e2ee-sample-keys.mjs <your userId>: Postman cannot sign. signature signs \"mm-e2ee-device-v1\\n<userId>\\n<deviceId>\\n<identityKey>\\n<signingKey>\"; fallbackKey.signature signs \"mm-e2ee-fallback-v1\\n<userId>\\n<deviceId>\\n<keyId>\\n<key>\"; both with signingKey (formats: Docs/development/E2EE_KEYS.md). One device per account: same deviceId and keys again only replaces the fallback key (changed false, no event). A new deviceId or new keys (new phone, reinstall) deletes the old one-time keys, moves keysChangedAt and sends e2ee.keys_changed { userId, firstKeys, keysChangedAt } over the chat WebSocket to everyone who shares a chat with you. 400 when a signature does not verify."
+url: "{{baseUrl}}/api/v1/e2ee/keys"
+method: PUT
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "deviceId": "PIXEL7_3F2A",
+      "identityKey": "OIxV8+wj2FQam0AHFgr01sTnNhqlDC0intR40pAlR2A",
+      "signingKey": "tIRrbnApr0Iwq13YkkHKQKjqYWePAIzIj0b9LbuJIWk",
+      "signature": "D/yyP0HEcBbWSe/28V2HrSr9xhQxCn2I3rJEN6bTNb/+wGYEL8uaLUq0VfDyB10imiw3mKcZqLXwz0/EUn8oBQ",
+      "fallbackKey": {
+        "keyId": "AAAAAAAAAAE",
+        "key": "1BfGljFn80C6u4y4h/dgOZK1QHcrQ7X88I3a+i8nrDg",
+        "signature": "I9YjqPw7OSaCJ1lbzHWmJQZ4oamPuaRRioDc96R4SnPkvww7CQesmwgh18wJBirjWcMiyd7zEihUhJFzQvFxAA"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/PUT -e2ee-keys.resources/examples
+order: 1000

@@ -37,6 +37,11 @@ export async function chatErrors<T>(fn: () => Promise<T>): Promise<T> {
         throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'call_full', message });
       case 'MME09':
         throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'call_ended', message });
+      // Backend-51: E2EE keys.
+      case 'MMD09':
+        throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'device_mismatch', message });
+      case 'MMK09':
+        throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'key_id_taken', message });
       case 'MM429':
         throw new HttpException(
           { statusCode: HttpStatus.TOO_MANY_REQUESTS, message },
@@ -71,5 +76,8 @@ function fieldOf(message: string): string {
     return 'memberIds';
   }
   if (message.includes('userIds')) return 'userIds';
+  // Backend-51: "keys: ...", "deviceId: ...".
+  const named = /^(keys|deviceId): /.exec(message);
+  if (named) return named[1]!;
   return 'chat';
 }

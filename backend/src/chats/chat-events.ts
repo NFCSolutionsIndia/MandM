@@ -54,6 +54,12 @@ export type ChatEvent =
   /** A group call: someone joined, left, or (45 s on) missed it while it went on. */
   | { type: 'call.participant'; userIds: string[]; callId: string; chatId: string; userId: string;
       state: 'joined' | 'left' | 'missed' }
+  /**
+   * Backend-51: someone I share a chat with has new E2EE keys. firstKeys: they
+   * just set up (start sessions); otherwise a new phone or reinstall ("security
+   * code changed"; start a new session).
+   */
+  | { type: 'e2ee.keys_changed'; userIds: string[]; userId: string; firstKeys: boolean; keysChangedAt: string }
   /** Backend-39: to the sender, when the recipient accepts. */
   | {
       type: 'chat_request.accepted';

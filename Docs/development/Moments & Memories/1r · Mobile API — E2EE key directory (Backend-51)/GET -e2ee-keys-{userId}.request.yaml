@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /e2ee/keys/{userId}"
+description: "Someone's identity keys without claiming anything: for the security code (Mobile-42) and to see if keysChangedAt moved. Your own, or anyone you may claim from; otherwise 404 (the same answer as no such user). device null: no keys yet."
+url: "{{baseUrl}}/api/v1/e2ee/keys/{{userId}}"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -e2ee-keys-{userId}.resources/examples
+order: 5000

@@ -23,6 +23,7 @@ import { MailModule } from './mail/mail.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { StatusesModule } from './statuses/statuses.module.js';
 import { CallsModule } from './calls/calls.module.js';
+import { E2eeModule } from './e2ee/e2ee.module.js';
 import { VaultsModule } from './vaults/vaults.module.js';
 
 @Module({
@@ -63,6 +64,8 @@ import { VaultsModule } from './vaults/vaults.module.js';
     StatusesModule,
     // Voice and video calls (Backend-48).
     CallsModule,
+    // End-to-end encryption: the key directory (Backend-51, D-24).
+    E2eeModule,
     AppVersionModule,
     UsersModule,
     MomentsModule,

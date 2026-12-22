@@ -44,3 +44,4 @@ export * from './admin.js'; // 20 admin_sessions — the console's own realm
 //                                moderation_flags · blocks · feature_flags
 export * from './releases.js'; // app_versions — what the mobile apps must be
 export * from './chats.js'; // conversations · conversation_members · messages · message_hidden · calls · call_participants
+export * from './e2ee.js'; // e2ee_devices · e2ee_one_time_keys (Backend-51 key directory)

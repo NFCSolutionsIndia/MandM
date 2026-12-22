@@ -1,0 +1,23 @@
+$kind: http-request
+name: "POST /e2ee/claim"
+description: "Take one one-time key of each person (1 to 50 userIds) to start an Olm session: create_outbound_session(identityKey, oneTimeKey.key). Each one-time key is handed out once and deleted; when they have none left you get their fallback key (fallback true; it is reused until they replace it). Check oneTimeKey.signature and device.signature with device.signingKey before use. device null: they have not set up encryption. Only people you may message (D-19) or who share a chat with you: anyone else 403, a block either way 403 chat_blocked; one refused id refuses the whole request and nothing is claimed. Your own id: 400."
+url: "{{baseUrl}}/api/v1/e2ee/claim"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "userIds": [
+        "0193a1b2-0000-7000-8000-000000000001"
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/POST -e2ee-claim.resources/examples
+order: 4000

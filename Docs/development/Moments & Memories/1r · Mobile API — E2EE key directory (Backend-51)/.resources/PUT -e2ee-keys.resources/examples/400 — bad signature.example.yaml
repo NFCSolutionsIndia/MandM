@@ -1,0 +1,39 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/e2ee/keys"
+  method: PUT
+  headers:
+    Authorization: Bearer {{token}}
+    Content-Type: application/json
+  body:
+    type: text
+    content: |-
+      {
+        "deviceId": "PIXEL7_3F2A",
+        "identityKey": "OIxV8+wj2FQam0AHFgr01sTnNhqlDC0intR40pAlR2A",
+        "signingKey": "tIRrbnApr0Iwq13YkkHKQKjqYWePAIzIj0b9LbuJIWk",
+        "signature": "D/yyP0HEcBbWSe/28V2HrSr9xhQxCn2I3rJEN6bTNb/+wGYEL8uaLUq0VfDyB10imiw3mKcZqLXwz0/EUn8oBQ",
+        "fallbackKey": {
+          "keyId": "AAAAAAAAAAE",
+          "key": "1BfGljFn80C6u4y4h/dgOZK1QHcrQ7X88I3a+i8nrDg",
+          "signature": "I9YjqPw7OSaCJ1lbzHWmJQZ4oamPuaRRioDc96R4SnPkvww7CQesmwgh18wJBirjWcMiyd7zEihUhJFzQvFxAA"
+        }
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Validation failed",
+        "errors": [
+          {
+            "field": "signature",
+            "message": "signature does not verify with signingKey"
+          }
+        ]
+      }
+order: 2000
