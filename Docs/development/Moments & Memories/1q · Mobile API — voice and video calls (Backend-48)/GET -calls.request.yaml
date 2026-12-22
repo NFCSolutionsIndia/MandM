@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /calls"
+description: "My call history, newest first, calls that have ended. status is how it went for me: outgoing answered | declined | missed | cancelled; incoming answered | declined | missed. durationSec only when answered. peers: everyone else it rang (joined: did they answer). Next page: ?cursor=<nextCursor>."
+url: "{{baseUrl}}/api/v1/calls?limit=30"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -calls.resources/examples
+order: 6000

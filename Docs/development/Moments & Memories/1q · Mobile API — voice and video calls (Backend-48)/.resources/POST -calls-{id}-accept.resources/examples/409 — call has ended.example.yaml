@@ -1,0 +1,20 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/calls/{{callId}}/accept"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "statusCode": 409,
+        "code": "call_ended",
+        "message": "call has ended"
+      }
+order: 2000

@@ -1,0 +1,22 @@
+$kind: http-request
+name: "POST /chats/{id}/calls"
+description: "Start a call: 201 { call, token, url }. A group with a call going on: 200 with that call (you join it). Direct chat: only someone you may message and with no block either way (403, code chat_blocked for a block); 409 busy when they are ringing or in a call, or you are in one. Group video: at most 8 in it (409 call_full). Not a member: 404. LiveKit not configured: 503."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/calls"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "type": "video"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('201 or 200', () => pm.expect([200, 201]).to.include(pm.response.code));
+      pm.collectionVariables.set('callId', pm.response.json().call.id);
+    language: text/javascript
+examples: ./.resources/POST -chats-{id}-calls.resources/examples
+order: 1000

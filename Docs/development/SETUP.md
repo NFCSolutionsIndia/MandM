@@ -3962,6 +3962,7 @@ TEST_MIGRATION_DATABASE_URL=postgres://postgres:CHANGEME@127.0.0.1:5432/mm_test
 | `R2_ENDPOINT` | no | For anything S3-compatible that is not R2 — MinIO locally, or S3 later. Derived from the account id when absent |
 | `MEDIA_URL_TTL_SECONDS` | no | **300, and a security parameter.** It is the bound on how long a revoked share can still be opened. Ceiling 900 |
 | `UPLOAD_TTL_SECONDS` | no | 86400 |
+| `LIVEKIT_URL` · `LIVEKIT_API_KEY` · `LIVEKIT_API_SECRET` | calls only | Voice and video calls (Backend-48, D-23). `LIVEKIT_URL` is the `wss://` address the phones connect to; key and secret sign the 10-minute room tokens and check the signature on `POST /api/v1/webhooks/livekit`. Development: a free LiveKit Cloud project (point its webhook at that URL). The worker uses them too, to close a room when a call rings out. Absent: the call endpoints answer 503 and the rest of the API runs as before |
 | `ACCESS_TOKEN_HOURS` | no | 24. How long an access token works. Ceiling 168 |
 | `REFRESH_TOKEN_DAYS` | no | 30. Rolling — every refresh issues a new refresh token with a fresh window |
 | `SESSION_IDLE_DAYS` | no | 7. No request and no refresh for this long ends the session, for both tokens |

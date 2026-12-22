@@ -663,6 +663,16 @@ export class ChatsService {
     return ids.filter((id) => !blocks.has(id));
   }
 
+  /**
+   * Backend-48: names and photos for other features (call history), with the
+   * same rules as chats: only people the caller shares a vault or chat with,
+   * and no photo from someone who blocked them.
+   */
+  async peopleById(ids: string[]): Promise<Map<string, { id: string; name: string | null; avatarUrl: string | null }>> {
+    const people = await this.db.tx((tx) => this.people(tx, [...new Set(ids)]));
+    return new Map([...people].map(([id, p]) => [id, { id, name: p.name, avatarUrl: p.avatarUrl }]));
+  }
+
   /** The people in a chat right now, for routing events (Backend-37). */
   async liveMembers(chatId: string): Promise<string[]> {
     return this.db.tx((tx) => this.liveMembersIn(tx, chatId));

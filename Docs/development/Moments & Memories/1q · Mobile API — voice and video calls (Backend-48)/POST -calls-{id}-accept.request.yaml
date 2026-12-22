@@ -1,0 +1,15 @@
+$kind: http-request
+name: "POST /calls/{id}/accept"
+description: "Answer: { call, token, url }. A direct call: only the person it is ringing. A group call: any member while it is going on (the cap of 8 on video applies). Ended: 409 call_ended. Not in the chat: 404."
+url: "{{baseUrl}}/api/v1/calls/{{callId}}/accept"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('token', () => pm.expect(pm.response.json().token).to.be.a('string'));
+    language: text/javascript
+examples: ./.resources/POST -calls-{id}-accept.resources/examples
+order: 2000

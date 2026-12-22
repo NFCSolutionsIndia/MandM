@@ -14,6 +14,10 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import {
+  CALL_END_REASON,
+  CALL_PARTICIPANT_STATE,
+  CALL_STATUS,
+  CALL_TYPE,
   CHAT_KIND,
   CHAT_REQUEST_KIND,
   CHAT_REQUEST_STATUS,
@@ -423,5 +427,67 @@ export const statusMutes = pgTable(
   (t) => [
     primaryKey({ name: 'pk_status_mutes', columns: [t.userId, t.mutedUserId] }),
     check('ck_status_mutes_not_self', sql`${t.userId} <> ${t.mutedUserId}`),
+  ],
+).enableRLS();
+
+// ─── Calls (Backend-48, D-23) ───────────────────────────────────────────────
+
+/**
+ * A voice or video call in a chat. Audio and video never pass through the
+ * API: the phones talk to LiveKit in `room_name`; this row is who may join
+ * and how it ended. Written only by the SECURITY DEFINER functions in 0046.
+ */
+export const calls = pgTable(
+  'calls',
+  {
+    id: uuidPk(),
+    conversationId: uuidRef('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    type: enumColumn('type', CALL_TYPE).notNull(),
+    startedBy: uuidRef('started_by').references(() => users.id, { onDelete: 'set null' }),
+    status: enumColumn('status', CALL_STATUS).notNull().default('ringing'),
+    endReason: enumColumn('end_reason', CALL_END_REASON),
+    /** The LiveKit room: `call_<id>`, one per call. */
+    roomName: varchar('room_name', { length: 64 }).notNull(),
+    createdAt: createdAt(),
+    /** When the first person other than the caller joined. */
+    answeredAt: utcTimestamp('answered_at'),
+    endedAt: utcTimestamp('ended_at'),
+  },
+  (t) => [
+    uniqueIndex('ux_calls_room').on(t.roomName),
+    index('ix_calls_conversation').on(t.conversationId, t.createdAt),
+    index('ix_calls_live').on(t.conversationId).where(sql`${t.status} <> 'ended'`),
+    check('ck_calls_type', sql.raw(enumCheck('type', CALL_TYPE))),
+    check('ck_calls_status', sql.raw(enumCheck('status', CALL_STATUS))),
+    check('ck_calls_end_reason', sql.raw(enumCheck('end_reason', CALL_END_REASON))),
+    check(
+      'ck_calls_ended',
+      sql`(${t.status} = 'ended') = (${t.endedAt} IS NOT NULL AND ${t.endReason} IS NOT NULL)`,
+    ),
+  ],
+).enableRLS();
+
+/** Everyone a call rang, and what each of them did. */
+export const callParticipants = pgTable(
+  'call_participants',
+  {
+    callId: uuidRef('call_id')
+      .notNull()
+      .references(() => calls.id, { onDelete: 'cascade' }),
+    userId: uuidRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    state: enumColumn('state', CALL_PARTICIPANT_STATE).notNull().default('ringing'),
+    /** The first time they joined (kept across a rejoin). */
+    joinedAt: utcTimestamp('joined_at'),
+    leftAt: utcTimestamp('left_at'),
+  },
+  (t) => [
+    primaryKey({ name: 'pk_call_participants', columns: [t.callId, t.userId] }),
+    // "Is this person busy?" and "my call history".
+    index('ix_call_participants_user').on(t.userId, t.state),
+    check('ck_call_participants_state', sql.raw(enumCheck('state', CALL_PARTICIPANT_STATE))),
   ],
 ).enableRLS();

@@ -1,0 +1,58 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/calls?limit=30"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "0193a1b2-0000-7000-8000-0000000000a1",
+            "chatId": "0193a1b2-0000-7000-8000-0000000000d1",
+            "chatKind": "direct",
+            "chatTitle": null,
+            "type": "video",
+            "direction": "outgoing",
+            "status": "answered",
+            "startedAt": "2026-12-22T10:00:00.000Z",
+            "durationSec": 724,
+            "peers": [
+              {
+                "id": "0193a1b2-0000-7000-8000-000000000002",
+                "name": "Bina",
+                "avatarUrl": null,
+                "joined": true
+              }
+            ]
+          },
+          {
+            "id": "0193a1b2-0000-7000-8000-0000000000a0",
+            "chatId": "0193a1b2-0000-7000-8000-0000000000d1",
+            "chatKind": "direct",
+            "chatTitle": null,
+            "type": "voice",
+            "direction": "incoming",
+            "status": "missed",
+            "startedAt": "2026-12-21T19:30:00.000Z",
+            "durationSec": null,
+            "peers": [
+              {
+                "id": "0193a1b2-0000-7000-8000-000000000002",
+                "name": "Bina",
+                "avatarUrl": null,
+                "joined": true
+              }
+            ]
+          }
+        ],
+        "nextCursor": null
+      }
+order: 1000

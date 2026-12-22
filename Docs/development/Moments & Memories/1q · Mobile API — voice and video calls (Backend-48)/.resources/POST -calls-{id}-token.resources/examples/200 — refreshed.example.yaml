@@ -1,0 +1,19 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/calls/{{callId}}/token"
+  method: POST
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "token": "eyJhbGciOiJIUzI1NiJ9.eyJ2aWRlbyI6eyJyb29tIjoiY2FsbF8uLi4iLCJyb29tSm9pbiI6dHJ1ZX19.signature",
+        "url": "wss://your-project.livekit.cloud"
+      }
+order: 1000

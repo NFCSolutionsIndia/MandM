@@ -4,6 +4,8 @@ import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from '../config/env.schema.js';
 import { DbModule } from '../db/db.module.js';
 import { MailModule } from '../mail/mail.module.js';
+import { LiveKitService } from '../calls/livekit.service.js';
+import { CallTimeoutHandler } from './call-timeout.handler.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
 import { ChatPushHandler, ChatRequestPushHandler } from './chat-push.handler.js';
 import { DeliveryGateway } from './delivery.gateway.js';
@@ -57,6 +59,9 @@ import { WorkerService } from './worker.service.js';
     NotificationSweeps,
     // Status expiry, every 15 minutes (Backend-45).
     StatusCleanup,
+    // Ring timeout: a call nobody answers in 45 s is missed (Backend-48).
+    LiveKitService,
+    CallTimeoutHandler,
     WorkerService,
   ],
   exports: [
@@ -69,6 +74,7 @@ import { WorkerService } from './worker.service.js';
     CapsuleRepliesProducer,
     NotificationDispatcher,
     StatusCleanup,
+    CallTimeoutHandler,
   ],
 })
 export class WorkerModule {}

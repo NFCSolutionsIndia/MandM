@@ -22,6 +22,7 @@ import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { StatusesModule } from './statuses/statuses.module.js';
+import { CallsModule } from './calls/calls.module.js';
 import { VaultsModule } from './vaults/vaults.module.js';
 
 @Module({
@@ -60,6 +61,8 @@ import { VaultsModule } from './vaults/vaults.module.js';
     DevicesModule,
     ChatsModule,
     StatusesModule,
+    // Voice and video calls (Backend-48).
+    CallsModule,
     AppVersionModule,
     UsersModule,
     MomentsModule,

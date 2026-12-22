@@ -1,0 +1,29 @@
+$kind: http-request
+name: "POST /webhooks/livekit"
+description: "Called by LiveKit, not the app (configure it in the LiveKit project). Content-Type application/webhook+json; Authorization is LiveKit's signed JWT over the exact body (401 otherwise). participant_joined / participant_left / room_finished keep the call right when a phone dies: when nobody is left in it the call ends. Other events: 200, ignored."
+url: "{{baseUrl}}/api/v1/webhooks/livekit"
+method: POST
+headers:
+  Content-Type: application/webhook+json
+  Authorization: "{{livekitWebhookJwt}}"
+body:
+  type: text
+  content: |-
+    {
+      "event": "participant_left",
+      "id": "EV_x",
+      "createdAt": "1766397606",
+      "room": {
+        "name": "call_0193a1b2-0000-7000-8000-0000000000a1"
+      },
+      "participant": {
+        "identity": "0193a1b2-0000-7000-8000-000000000002"
+      }
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/POST -webhooks-livekit.resources/examples
+order: 7000

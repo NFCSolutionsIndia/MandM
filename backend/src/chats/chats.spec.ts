@@ -7,7 +7,7 @@ import { chatPushMessage, chatRequestPushMessage } from '../worker/chat-push.han
 import { CHAT_EVENTS_CHANNEL, ChatEvents, type ChatEvent } from './chat-events.js';
 import { likePattern, linkDomain, openableLink, snippet } from './chat-info.service.js';
 import type { ChatRedis } from './chat-redis.js';
-import { DELETED_TEXT, previewText, systemText, type NameOf } from './chat-text.js';
+import { callDuration, DELETED_TEXT, previewText, systemText, type NameOf } from './chat-text.js';
 import {
   chatMediaSchema,
   chatSearchSchema,
@@ -42,6 +42,23 @@ describe('chat text (Backend-36)', () => {
     expect(systemText({ action: 'left', actorId: RAVI }, nameOf)).toBe('Ravi left');
     expect(systemText({ action: 'renamed', actorId: ASHA }, nameOf)).toBe('Asha changed the group name');
     expect(systemText({ action: 'whatever' }, nameOf)).toBe('Group updated');
+  });
+
+  it('describes calls from the reader’s side (Backend-48)', () => {
+    const call = (status: string, actorId: string, extra: object = {}) =>
+      systemText({ action: 'call', actorId, type: 'video', status, ...extra } as never, nameOf);
+    expect(call('answered', ASHA, { durationSec: 724 })).toBe('Video call · 12:04');
+    expect(call('answered', ME, { durationSec: 3723 })).toBe('Video call · 1:02:03');
+    expect(call('missed', ASHA)).toBe('Missed video call');
+    expect(call('missed', ME)).toBe('Video call · No answer');
+    expect(call('declined', ME)).toBe('Video call · Declined');
+    expect(call('declined', ASHA)).toBe('Declined video call');
+    expect(call('cancelled', ME)).toBe('Cancelled video call');
+    expect(call('cancelled', ASHA)).toBe('Missed video call');
+    expect(systemText({ action: 'call', actorId: ASHA, type: 'voice', status: 'missed' }, nameOf)).toBe(
+      'Missed voice call',
+    );
+    expect(callDuration(5)).toBe('0:05');
   });
 
   it('describes making and dismissing admins (Backend-47)', () => {

@@ -243,6 +243,8 @@ export const JOB_KIND = [
   'search_index',
   'chat_push',
   'chat_invite_push',
+  // Backend-48: ends a call nobody answered, 45 s after it started.
+  'call_timeout',
 ] as const;
 
 /** What kind of thing a share link points at. */
@@ -495,6 +497,23 @@ export const CHAT_REQUEST_KIND = ['direct', 'group'] as const;
  * deletes it only hides it (D-19): it stays open for the sender.
  */
 export const CHAT_REQUEST_STATUS = ['open', 'accepted', 'cancelled'] as const;
+
+/** A voice or video call in a chat (Backend-48, D-23). */
+export const CALL_TYPE = ['voice', 'video'] as const;
+
+/** `ringing` until someone besides the caller joins, then `ongoing`, then `ended`. */
+export const CALL_STATUS = ['ringing', 'ongoing', 'ended'] as const;
+
+/**
+ * Why a call ended (Backend-48). `completed`: someone answered.
+ * `cancelled`: the caller hung up before anyone did. `declined`: everyone
+ * called said no. `missed`: nobody answered within 45 s. `failed`: LiveKit
+ * closed the room before anyone answered (a phone died while ringing).
+ */
+export const CALL_END_REASON = ['completed', 'cancelled', 'declined', 'missed', 'failed'] as const;
+
+/** One person in a call: still ringing, in it, gone, said no, or never answered. */
+export const CALL_PARTICIPANT_STATE = ['ringing', 'joined', 'left', 'declined', 'missed'] as const;
 
 // ─── Zod schemas, derived ────────────────────────────────────────────────────
 

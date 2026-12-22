@@ -315,6 +315,23 @@ export const envSchema = z.object({
 
   /** How long a client has to finish an upload it started. */
   UPLOAD_TTL_SECONDS: z.coerce.number().int().positive().default(86_400),
+
+  /**
+   * LiveKit, for voice and video calls (Backend-48, D-23). The phones talk to
+   * LiveKit at this URL; the API only signs room tokens (10 minutes, one
+   * room, one identity) and checks LiveKit's webhook signature with the same
+   * key and secret. Development: a free LiveKit Cloud project; our own server
+   * before launch (Backend-50). Absent: calls answer 503, the rest of the API
+   * runs as before.
+   */
+  LIVEKIT_URL: z
+    .string()
+    .url()
+    .refine((v) => /^(wss?|https?):\/\//.test(v), 'must be a wss:// (or https://) LiveKit URL')
+    .optional(),
+  LIVEKIT_API_KEY: z.string().min(1).optional(),
+  LIVEKIT_API_SECRET: z.string().min(1).optional(),
+
   /**
    * The integration suite's database. Optional — the running service never
    * reads these, and a production task has no reason to hold them.

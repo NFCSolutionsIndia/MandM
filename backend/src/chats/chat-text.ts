@@ -8,6 +8,11 @@ export type SystemMeta = {
   action?: string;
   actorId?: string;
   userIds?: string[];
+  /** Backend-48: a call line ("Missed video call", "Video call · 12:04"). */
+  callId?: string;
+  type?: 'voice' | 'video';
+  status?: 'answered' | 'cancelled' | 'declined' | 'missed';
+  durationSec?: number | null;
 };
 
 /**
@@ -57,8 +62,40 @@ export function systemText(meta: SystemMeta | null | undefined, nameOf: NameOf):
       return meta?.userIds?.length === 1 && meta.userIds[0] === meta.actorId
         ? `${actor} stepped down as admin`
         : `${actor} dismissed ${others} as admin`;
+    // Backend-48: "You" is the reader, so the caller sees their own wording.
+    case 'call':
+      return callText(meta!, actor === 'You');
     default:
       return 'Group updated';
+  }
+}
+
+/** `12:04`, or `1:02:03` past an hour. */
+export function callDuration(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const two = (n: number) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+/**
+ * Backend-48: the line a call leaves in the chat, from the reader's side. The
+ * caller sees how it went for them; everyone else sees a missed call for
+ * anything they did not answer or decline.
+ */
+function callText(meta: SystemMeta, readerIsCaller: boolean): string {
+  const kind = meta.type === 'video' ? 'video' : 'voice';
+  const Kind = kind === 'video' ? 'Video' : 'Voice';
+  switch (meta.status) {
+    case 'answered':
+      return meta.durationSec != null ? `${Kind} call · ${callDuration(meta.durationSec)}` : `${Kind} call`;
+    case 'declined':
+      return readerIsCaller ? `${Kind} call · Declined` : `Declined ${kind} call`;
+    case 'cancelled':
+      return readerIsCaller ? `Cancelled ${kind} call` : `Missed ${kind} call`;
+    default:
+      return readerIsCaller ? `${Kind} call · No answer` : `Missed ${kind} call`;
   }
 }
 

@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../config/env.schema.js';
+import { CallTimeoutHandler } from './call-timeout.handler.js';
 import { CapsuleDeliveryHandler } from './capsule-delivery.handler.js';
 import { ChatPushHandler, ChatRequestPushHandler } from './chat-push.handler.js';
 import { JobQueueService, type ClaimedJob } from './job-queue.service.js';
@@ -32,6 +33,7 @@ export class WorkerService implements OnApplicationShutdown {
     private readonly chatRequestPush: ChatRequestPushHandler,
     private readonly notifications: NotificationSweeps,
     private readonly statusCleanup: StatusCleanup,
+    private readonly callTimeout: CallTimeoutHandler,
     config: ConfigService<Env, true>,
   ) {
     this.idleMs = config.get('WORKER_IDLE_SECONDS', { infer: true }) * 1000;
@@ -97,6 +99,9 @@ export class WorkerService implements OnApplicationShutdown {
             break;
           case 'chat_push':
             await this.chatPush.handle(job);
+            break;
+          case 'call_timeout':
+            await this.callTimeout.handle(job);
             break;
           case 'chat_invite_push':
             await this.chatRequestPush.handle(job);
