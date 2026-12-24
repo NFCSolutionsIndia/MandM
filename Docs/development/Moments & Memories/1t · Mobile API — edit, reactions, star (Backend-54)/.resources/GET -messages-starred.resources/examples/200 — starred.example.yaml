@@ -1,0 +1,46 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/messages/starred?limit=30"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "id": "0193a1b2-0000-7000-8000-0000000000e1",
+            "chatId": "0193a1b2-0000-7000-8000-0000000000d1",
+            "clientId": null,
+            "kind": "text",
+            "text": "Recipe: 2 cups rice",
+            "deleted": false,
+            "deletedByMe": false,
+            "sender": {
+              "id": "0193a1b2-0000-7000-8000-000000000002",
+              "name": "Bina",
+              "avatarUrl": null
+            },
+            "mine": false,
+            "status": null,
+            "createdAt": "2026-12-24T10:00:00.000Z",
+            "editedAt": null,
+            "reactions": [],
+            "starred": true,
+            "replyTo": null,
+            "media": null,
+            "contact": null,
+            "location": null,
+            "memory": null,
+            "chatTitle": "Bina"
+          }
+        ],
+        "nextCursor": null
+      }
+order: 1000

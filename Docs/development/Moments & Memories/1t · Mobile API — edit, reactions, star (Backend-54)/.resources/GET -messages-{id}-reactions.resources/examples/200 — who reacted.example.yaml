@@ -1,0 +1,31 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/messages/{{messageId}}/reactions"
+  method: GET
+  headers:
+    Authorization: Bearer {{token}}
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "items": [
+          {
+            "userId": "0193a1b2-0000-7000-8000-000000000001",
+            "name": "You",
+            "avatarUrl": null,
+            "emoji": "👍"
+          },
+          {
+            "userId": "0193a1b2-0000-7000-8000-000000000002",
+            "name": "Bina",
+            "avatarUrl": "https://r2.example/…/avatar?X-Amz-Signature=…",
+            "emoji": "❤️"
+          }
+        ]
+      }
+order: 1000

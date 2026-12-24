@@ -158,6 +158,7 @@ Everyone commits to `main`, and every green push to `main` deploys and migrates 
 | 19a  | Calls ring at once: `scheduled_jobs.kind` gains `call_ring_push`, `call_missed_push` (functions otherwise) | Akshara         | Backend-49    | `0047_call_push`, built, not yet merged (after 0046). Redefines `app_call_start()` (a group call no longer rings anyone with a block either way with the caller; queues `call_ring_push` and `NOTIFY mm_jobs`), `app_call_finish()` / `app_call_timeout()` (queue `call_missed_push` with exactly the people who missed it; timeout now also returns them), `app_call_webhook()` (returns chat, change and who to tell). New `app_call_queue_job()` (no grant), worker-only reads `app_call_ring_targets()`, `app_call_missed_targets()` (block either way, mute), `app_call_audience()`. Needs the database reviewer |
 | 20   | E2EE: `e2ee_devices`, `e2ee_one_time_keys`, `e2ee_to_device`; `conversations.e2ee_since`; `messages.ciphertext`, `algorithm`, `sender_device`, `session_id` | Akshara         | Backend-51, Backend-52 | Keys part: `0048_e2ee_keys`, built, not yet merged (after 0047). Tables `e2ee_devices` (one row per account: device, identity and signing key, device signature, fallback key, `keys_changed_at`) and `e2ee_one_time_keys`, RLS on and no table privileges for `mm_app` / `mm_worker` / `mm_admin`: everything through SECURITY DEFINER functions `app_e2ee_put_keys()` (a new device or new keys deletes the old one-time keys and moves `keys_changed_at`), `app_e2ee_add_one_time_keys()` (at most 500 stored), `app_e2ee_one_time_key_count()`, `app_e2ee_claim()` (D-19 or a shared chat, no block either way; deletes one key with `FOR UPDATE SKIP LOCKED`, else the fallback key), `app_e2ee_keys()`, `app_e2ee_key_audience()`, `app_e2ee_my_device()`; `app_e2ee_may_use()` has no grant. New SQLSTATEs MMD09 / MMK09 → 409 device_mismatch / key_id_taken. Messages part (`e2ee_to_device`, `conversations.e2ee_since`, `messages.*`) follows with Backend-52. Needs the database reviewer |
 | 20a  | E2EE media: `media_assets.encrypted`, `upload_sessions.encrypted` | Akshara         | Backend-53    | `0049_e2ee_media`, built, not yet merged (after 0048). Two boolean columns (default false) and two checks: `ck_media_encrypted` (an encrypted file is `purpose = 'chat'`, `mime` application/octet-stream, `transcode_status` skipped, no `file_name`, and never a thumb, preview, poster or blurhash) and `ck_upload_encrypted` (only for chat uploads). No policy or function change: an encrypted file is a chat file, so `media_read`, expiry and clear chat apply unchanged. Needs the database reviewer |
+| 21   | Reactions and stars: `message_reactions`, `message_stars`; `app_chat_edit_message()` | Akshara         | Backend-54    | `0050_message_reactions_stars`, built, not yet merged (after 0049). Tables `message_reactions` (PK message, user; read through the messages policy, written only by `app_chat_react()`) and `message_stars` (own rows only, and only on a message I can read). `app_chat_edit_message()` (mine, text or photo/video caption, live member, no block, within the window; the links trigger re-reads URLs) and `app_chat_react()`. Trigger `trg_messages_drop_extras` drops reactions and stars when a message is deleted for everyone, whichever function does it. New SQLSTATEs MMN03 / MMR03 → 403 not_mine / read_only, MMW09 / MMX09 → 409 edit_window_passed / message_deleted. Needs the database reviewer |
 
 Before merging a migration: pull `main`, regenerate if another migration landed, run it on **local Docker** (never on `mm_prod` by hand), and have the database reviewer (or the database agent, §6) check its row-level security, grants and backfill.
 
@@ -1814,7 +1815,7 @@ All new backend tasks (Backend-22 to Backend-34) are assigned to **Akshara Perak
 | **UserStory-15** Edit my profile: name, photo, time zone, language       | Everyone      | Backend-40                         | Mobile-25                       | —                      |
 | **UserStory-16** Contact info: tap the name at the top of a chat           | Everyone      | Backend-41, Backend-42             | Mobile-26, Mobile-27            | D-22 (block/report only) |
 | **UserStory-17** Share documents, audio, contacts, location and memories    | Everyone      | Backend-43                         | Mobile-28, Mobile-29            | D-21 (default applies) |
-| **UserStory-18** Reply and delete like WhatsApp                              | Everyone      | Backend-44                         | Mobile-30                       | —                      |
+| **UserStory-18** Reply and delete like WhatsApp                              | Everyone      | Backend-44, Backend-54             | Mobile-30                       | —                      |
 | **UserStory-19** Status: photos, videos and text for 24 hours                | Everyone      | Backend-45, Backend-46             | Mobile-31, Mobile-32            | D-20                   |
 | **UserStory-20** Group members: Message, Info, Make admin, Remove     | Everyone      | Backend-47                         | Mobile-34                       | —                      |
 | **UserStory-21** Voice and video calls, like Instagram                  | Everyone      | Backend-48, Backend-49, Backend-50 | Mobile-35, Mobile-36, Mobile-37 | D-23                   |
@@ -1853,6 +1854,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Backend-42 | UserStory-16 | Block and report a user                                 | Akshara | Normal   |    08:00 | in review  | D-22 (built on defaults), DB review   |
 | Backend-43 | UserStory-17 | Message kinds: document, audio, contact, location, memory | Akshara | Normal |    14:00 | in review  | D-21 (built on default), DB review    |
 | Backend-44 | UserStory-18 | Reply privately, delete many, clear / delete chat       | Akshara | Normal   |    10:00 | in review  | DB review (slot 16a)                  |
+| Backend-54 | UserStory-18 | Edit a message, emoji reactions, star messages          | Akshara | Normal   |    12:00 | in review  | DB review (slot 21)                   |
 | Backend-45 | UserStory-19 | Status: post, feed, privacy, 24-hour expiry             | Akshara | Normal   |    16:00 | in review  | DB review (slot 17); D-20 confirm     |
 | Backend-46 | UserStory-19 | Status: views, viewers, replies into chat, live events  | Akshara | Normal   |    10:00 | ⛔ blocked | Backend-45                            |
 | Backend-47 | UserStory-20 | Make / dismiss group admin, member relation, profile    | Akshara | Normal   |    06:00 | in review  | DB review (slot 18)                   |
@@ -1901,7 +1903,7 @@ Release 2 and 3 work (Backend-18 trusted people, Backend-19 family video, Backen
 | Mobile-43  | UserStory-22 | E2EE: encrypted calls                                   | —       | Normal   |    08:00 | ⛔ blocked | Mobile-36, Mobile-39, Backend-50      |
 | Mobile-02  | UserStory-08 | Sign-in and OTP screens (phone part)                    | saig    | High     |    12:00 | ⛔ blocked | D-3, Backend-02 contract              |
 
-**Backend total:** 390:00 across 37 tasks: new work (Backend-22 to Backend-53, all on Akshara) 332:00, carried over from #2611.02 58:00.
+**Backend total:** 402:00 across 38 tasks: new work (Backend-22 to Backend-54, all on Akshara) 344:00, carried over from #2611.02 58:00.
 **Mobile total:** 398:00 across 33 tasks: new work (Mobile-12 to Mobile-43) 386:00, carried over Mobile-02 12:00.
 **Ready to start now:** backend Backend-22, Backend-25, Backend-27, Backend-32, Backend-33, Backend-34 (no blockers); mobile Mobile-12, Mobile-13, Mobile-17, Mobile-18, Mobile-19 against the Postman examples once those BE contracts are written, and Mobile-33 can start against the existing memory upload contract. Backend-23 and Backend-24 can be built against the dev link while D-15 is decided. Chats additions (2026-12-16): Backend-41, Backend-43 and Backend-44 can start now; Backend-42 waits for D-22 and the Status tasks for D-20.
 
@@ -3893,7 +3895,7 @@ Acceptance criteria — Delete
 **Additional Information**
 
 ```text
-Tasks under this story: Backend-44 (10:00), Mobile-30 (12:00). Total 22:00.
+Tasks under this story: Backend-44 (10:00), Backend-54 (12:00), Mobile-30 (12:00). Total 34:00.
 No new decision: the delete window stays 1 hour (D-18).
 Out of scope: forward, star, pin, edit a sent message, undo "delete for me".
 ```
@@ -3983,6 +3985,93 @@ Depends on: Backend-36 (built), Backend-41 (around=). Migration slot 16a, needs 
 Changes under D-24 (UserStory-22): for end-to-end encrypted messages see Backend-52.
 [UserStory-18]
 ```
+
+#### Backend-54 · Edit a message, emoji reactions, star messages (WhatsApp long-press menu)
+
+| Summary | Assign To | Priority | Estimate | Tags |
+| --- | --- | --- | --- | --- |
+| `[Backend-54] Chats: edit my text message within 15 minutes, one emoji reaction per person per message, star messages and list them` | Akshara Peraka | Normal | 12:00 | `backend,chat` |
+
+**Description**
+
+```text
+Goal
+The app's long-press menu matches WhatsApp: Edit, a reaction bar, Star. Today the app has Reply,
+Copy, Delete, Forward only; these three need endpoints. Forward already works by re-sending
+(POST /chats/{id}/messages), so it is not part of this ticket.
+
+Edit
+PATCH /messages/{id} { body } -> 200 message (same shape as GET messages)
+- Only my own, sent, not deleted, kind = text (a caption on photo/video too, optional).
+- Within EDIT_WINDOW = 15 minutes of created_at; later -> 409 code edit_window_passed.
+- body: same rules as sending (trimmed, 1..4000); unchanged body -> 200, no event.
+- Sets messages.edited_at (column exists since 0036) and returns editedAt on every message.
+- Reply quotes and the chat list preview show the new text; push is not sent again.
+- WS: message.edited { chatId, userIds, messageId, body, editedAt } to every member.
+- Not mine -> 403 not_mine; not visible -> 404; deleted -> 409 message_deleted.
+
+Reactions
+PUT /messages/{id}/reaction { emoji } -> 200 { reactions }
+DELETE /messages/{id}/reaction -> 200 { reactions }
+- One reaction per person per message; PUT again replaces it.
+- emoji: one emoji grapheme (validate: 1..16 chars and an emoji); the app offers
+  👍 ❤️ 😂 😮 😢 🙏 plus a picker.
+- Every message carries reactions: [{ emoji, count, mine }] (grouped, mine = I used it),
+  and GET /messages/{id}/reactions -> [{ userId, name, avatarUrl, emoji }] for the "who reacted" sheet.
+- Allowed on any visible, not deleted, non-system message, while I am a live member
+  (left group -> 403 read_only; blocked either way in a direct chat -> 403 chat_blocked).
+- A message deleted for everyone loses its reactions.
+- WS: message.reaction { chatId, userIds, messageId, reactions } (each member's own "mine").
+- Push (optional, like WhatsApp): "Asha reacted ❤️ to: <first 40 chars>" to the sender only.
+
+Star
+PUT /messages/{id}/star -> 204, DELETE /messages/{id}/star -> 204 (both idempotent)
+GET /messages/starred?cursor=&limit= -> { items: [message + chatId, chatTitle], nextCursor }
+GET /chats/{id}/messages/starred?cursor=&limit= -> same, one chat
+- Private to me: no event to anyone else. Every message carries starred: boolean (for me).
+- Starring a message I can no longer see (cleared, deleted for me) -> 404; it drops out of the list.
+
+Data (migration slot after 0047)
+- message_reactions (message_id, user_id, emoji, created_at), PK (message_id, user_id), RLS by chat membership.
+- message_stars (user_id, message_id, created_at), PK (user_id, message_id), RLS: own rows only.
+- app_chat_edit_message(p_message, p_body, p_window) SECURITY DEFINER (mine, window, kind).
+- Indexes: message_reactions (message_id), message_stars (user_id, created_at desc).
+
+Acceptance criteria
+- Edit within 15 min -> others see the new text and "Edited" via GET and message.edited; after -> 409.
+- Edit someone else's -> 403; voice/contact/location -> 400.
+- Two users react: reactions = [{❤️,1,mine},{👍,1}] for each correctly; changing mine replaces it; DELETE removes it.
+- Reactions vanish when the message is deleted for everyone.
+- Star is invisible to the other person; starred list pages with keyset cursor and skips messages I can't see.
+- e2e for every rule; Postman examples.
+```
+
+**Steps To Reproduce** (how to test)
+
+```text
+1. A sends "Hi". A: PATCH /messages/{id} { body: "Hi there" } -> 200 editedAt set; B: GET messages shows it, WS message.edited.
+2. 16 minutes later A edits again -> 409 edit_window_passed. B edits A's message -> 403 not_mine.
+3. B: PUT /messages/{id}/reaction { emoji: "❤️" }; A: PUT { emoji: "👍" } -> both GET messages show two reactions with the right "mine".
+4. B: PUT { emoji: "😂" } replaces ❤️; DELETE removes it.
+5. A deletes the message for everyone -> reactions gone.
+6. A: PUT /messages/{id}/star; GET /messages/starred has it; B's GET shows starred false; DELETE unstars.
+```
+
+**Additional Information**
+
+```text
+Optional in the same ticket (one-line changes, ask the lead):
+- DELETE_FOR_EVERYONE_WINDOW '1 hour' -> e.g. '2 days' like WhatsApp (chats.dto.ts); the app has
+  the same constant in ChatModels.kt and must change with it.
+- Forwarded label: POST /chats/{id}/messages accepts forwardedFromId (a message I can see);
+  the server copies its body/card, reuses its media asset (so photos/files can be forwarded),
+  and returns forwarded: true -> the app shows "Forwarded".
+E2EE (Backend-52): edits must be re-encrypted by the app; reactions/stars stay plaintext metadata.
+Depends on: Backend-36/44 (built). Needs the database reviewer.
+[UserStory-18]
+```
+
+> **Built (2026-12-24), in review.** Migration `0050_message_reactions_stars` (slot 21). Every message now carries `editedAt`, `reactions` `[{ emoji, count, mine }]` (most used first) and `starred`. `GET /messages/{id}/reactions` returns `{ items: [...] }` (me first as "You"), like the other lists, rather than a bare array. Starring a deleted message is 409 `message_deleted`, a system line 400. Not built, as the ticket leaves them to the lead: the reaction push, the longer delete-for-everyone window, and `forwardedFromId`. Postman folder 1t.
 
 ---
 
@@ -6594,3 +6683,5 @@ Milestone #2611.02. The ticket tool is the live status; this table mirrors it.
 | 2026-12-22 | **Backend-50 deferred.** Calls are tested on LiveKit Cloud only; self-hosting LiveKit with TURN moves to when the user base grows. Switching needs only `.env` changes. On the shared server TURN/TLS cannot have 443 (nginx owns it for other sites), so self-hosting will need a separate VM or TURN/TLS on 5349. |
 | 2026-12-22 | **Backend-51 built: E2EE key directory** (UserStory-22, D-24), migration `0048_e2ee_keys` (slot 20, keys part). `PUT /e2ee/keys` (device identity and signing keys, fallback key; signatures checked; one device per account, a new device deletes the old one-time keys), `POST /e2ee/one-time-keys` (up to 100, signed, at most 500 stored), `GET /e2ee/one-time-keys/count`, `POST /e2ee/claim { userIds }` (each one-time key handed out once, then the fallback key; only people I may message (D-19) or share a chat with, never with a block either way: 403 / 403 chat_blocked, all or nothing), `GET /e2ee/keys/{userId}` (404 for anyone else). WebSocket `e2ee.keys_changed { userId, firstKeys, keysChangedAt }` to everyone who shares a chat. Key formats proposed in E2EE_KEYS.md, to be confirmed by Mobile-38. e2e e2ee-keys 14/14 on local Docker; full e2e: no new failures; unit 166/166. Postman folder 1r and `scripts/e2ee-sample-keys.mjs`. |
 | 2026-12-22 | **Backend-53 built: encrypted chat media** (UserStory-22, D-24), migration `0049_e2ee_media` (slot 20a), ahead of Backend-52. `POST /uploads { purpose: chat_e2ee, chatId, kind, contentType: application/octet-stream }`: the D-21 sizes (422 over), no type check, no name kept, no thumbnail or transcode (`transcode_status` skipped; `ck_media_encrypted` refuses any derivative); stored as a chat file with `encrypted = true`, so who may read it, expiry, clear chat and storage usage (the encrypted size) are unchanged and Media Hub never lists it. `GET /media/{id}/url` adds `encrypted`. A plaintext message refuses an encrypted file (422 `mediaId`) until Backend-52. Format in E2EE_KEYS.md. e2e e2ee-media 9/9 on local Docker; full e2e: no new failures; unit 169/169. Postman folder 1s. |
+| 2026-12-24 | **New task Backend-54** under **UserStory-18**: edit my text message within 15 minutes (`PATCH /messages/{id}`, `message.edited`), one emoji reaction per person per message (`PUT`/`DELETE /messages/{id}/reaction`, who-reacted list, `message.reaction`), star messages (`PUT`/`DELETE /messages/{id}/star`, starred lists per user and per chat). Optional: a longer delete-for-everyone window and a Forwarded label. 12:00, Akshara Peraka. Migration slot 21 reserved. Backend total 390:00 → 402:00. |
+| 2026-12-24 | **Backend-54 built: edit, reactions, star** (UserStory-18), migration `0050_message_reactions_stars` (slot 21). `PATCH /messages/{id} { body }`: my text or photo/video caption within 15 minutes (409 edit_window_passed), 403 not_mine, 409 message_deleted, 400 for other kinds; same text: no event; `message.edited` to every member, no second push; quotes, the chat list and search read the new text. `PUT`/`DELETE /messages/{id}/reaction`: one emoji grapheme per person, replaces mine, 403 read_only / chat_blocked, `message.reaction` per member with their own `mine`; `GET /messages/{id}/reactions`. `PUT`/`DELETE /messages/{id}/star` (private, idempotent), `GET /messages/starred` and `GET /chats/{id}/messages/starred` (keyset, with chatTitle; what I can no longer see drops out). Every message carries `editedAt`, `reactions`, `starred`. Deleted for everyone: reactions and stars go. e2e chat-reactions 10/10 on local Docker; full e2e: no new failures; unit 172/172. Postman folder 1t. |

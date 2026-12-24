@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /messages/starred"
+description: "My starred messages in every chat, newest star first: each message as in GET messages plus chatTitle (the group's title or the other person's name). Next page: ?cursor=<nextCursor>. Messages I can no longer see (cleared, deleted for me) and messages deleted for everyone are left out."
+url: "{{baseUrl}}/api/v1/messages/starred?limit=30"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -messages-starred.resources/examples
+order: 7000

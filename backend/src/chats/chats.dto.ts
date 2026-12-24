@@ -270,3 +270,43 @@ export const reportUserSchema = z
 
 export type BlockedListDto = z.infer<typeof blockedListSchema>;
 export type ReportUserDto = z.infer<typeof reportUserSchema>;
+
+// ─── Backend-54: edit, reactions, stars ─────────────────────────────────────
+
+/** How long after sending my message I may edit it (Backend-54). */
+export const EDIT_WINDOW = '15 minutes';
+
+/** `PATCH /messages/{id} { body }`: the same rules as sending a text. */
+export const editMessageSchema = z.object({
+  body: z.string().trim().min(1).max(4000),
+});
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/**
+ * One emoji grapheme: "👍", "❤️", "👍🏽", "👨‍👩‍👧", "🇮🇳", "1️⃣". Every code point
+ * must be emoji (pictographs, skin tones, ZWJ, variation selectors, flags,
+ * keycaps, tags), and at least one must be a pictograph, flag or keycap, so a
+ * bare "1" or "#" is refused.
+ */
+export function isOneEmoji(value: string): boolean {
+  if (value.length < 1 || value.length > 16) return false;
+  if ([...GRAPHEMES.segment(value)].length !== 1) return false;
+  if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Component})+$/u.test(value)) return false;
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(value);
+}
+
+/** `PUT /messages/{id}/reaction { emoji }`. */
+export const reactionSchema = z.object({
+  emoji: z.string().refine(isOneEmoji, 'must be one emoji'),
+});
+
+/** `GET /messages/starred` and `GET /chats/{id}/messages/starred`. */
+export const starredSchema = z.object({
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+export type EditMessageDto = z.infer<typeof editMessageSchema>;
+export type ReactionDto = z.infer<typeof reactionSchema>;
+export type StarredDto = z.infer<typeof starredSchema>;

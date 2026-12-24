@@ -1,0 +1,14 @@
+$kind: http-request
+name: "DELETE /messages/{id}/reaction"
+description: "Take my reaction back. 200 with the reactions left; fine when I had none. Members get message.reaction."
+url: "{{baseUrl}}/api/v1/messages/{{messageId}}/reaction"
+method: DELETE
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/DELETE -messages-{id}-reaction.resources/examples
+order: 3000

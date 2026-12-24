@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 
@@ -22,13 +23,16 @@ import {
   deleteChatSchema,
   deleteManySchema,
   deleteMessageSchema,
+  editMessageSchema,
   listChatsSchema,
   listMessagesSchema,
   muteSchema,
   openDirectSchema,
   pointerSchema,
+  reactionSchema,
   sendMessageSchema,
   setRoleSchema,
+  starredSchema,
   updateGroupSchema,
   type AddMembersDto,
   type ChatMediaDto,
@@ -37,13 +41,16 @@ import {
   type CreateGroupDto,
   type DeleteManyDto,
   type DeleteMessageDto,
+  type EditMessageDto,
   type ListChatsDto,
   type ListMessagesDto,
   type MuteDto,
   type OpenDirectDto,
   type PointerDto,
+  type ReactionDto,
   type SendMessageDto,
   type SetRoleDto,
+  type StarredDto,
   type UpdateGroupDto,
 } from './chats.dto.js';
 import { ChatInfoService } from './chat-info.service.js';
@@ -187,6 +194,15 @@ export class ChatsController {
     return this.info.search(id, query);
   }
 
+  /** Backend-54: `GET /chats/{id}/messages/starred?cursor=&limit=30`: my starred messages in this chat. */
+  @Get(':id/messages/starred')
+  async starred(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query(new ZodValidationPipe(starredSchema)) query: StarredDto,
+  ) {
+    return this.chats.starred(query, id);
+  }
+
   /** `GET /chats/{id}/messages?before=|after=|around=&limit=50` (around: Backend-41, "jump to"). */
   @Get(':id/messages')
   async messages(
@@ -250,6 +266,60 @@ export class MessagesController {
   @HttpCode(HttpStatus.OK)
   async deleteMany(@Body(new ZodValidationPipe(deleteManySchema)) body: DeleteManyDto) {
     return this.chats.deleteMany(body);
+  }
+
+  /** Backend-54: `GET /messages/starred?cursor=&limit=30`: my starred messages, newest star first, with chatTitle. */
+  @Get('starred')
+  async starred(@Query(new ZodValidationPipe(starredSchema)) query: StarredDto) {
+    return this.chats.starred(query);
+  }
+
+  /**
+   * Backend-54: `PATCH /messages/{id} { body }` → 200 message. My text or
+   * photo/video caption, within 15 minutes; 403 not_mine, 409
+   * edit_window_passed / message_deleted, 400 for other kinds.
+   */
+  @Patch(':id')
+  async edit(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(editMessageSchema)) body: EditMessageDto,
+  ) {
+    return this.chats.editMessage(id, body);
+  }
+
+  /** Backend-54: `PUT /messages/{id}/reaction { emoji }` → 200 `{ reactions }`; replaces mine. */
+  @Put(':id/reaction')
+  async react(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(reactionSchema)) body: ReactionDto,
+  ) {
+    return this.chats.react(id, body.emoji);
+  }
+
+  /** Backend-54: `DELETE /messages/{id}/reaction` → 200 `{ reactions }`. */
+  @Delete(':id/reaction')
+  async unreact(@Param('id', ParseUUIDPipe) id: string) {
+    return this.chats.react(id, null);
+  }
+
+  /** Backend-54: `GET /messages/{id}/reactions` → `{ items: [{ userId, name, avatarUrl, emoji }] }`. */
+  @Get(':id/reactions')
+  async reactions(@Param('id', ParseUUIDPipe) id: string) {
+    return this.chats.reactionsList(id);
+  }
+
+  /** Backend-54: `PUT /messages/{id}/star` → 204 (private to me, idempotent). */
+  @Put(':id/star')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async star(@Param('id', ParseUUIDPipe) id: string) {
+    await this.chats.star(id);
+  }
+
+  /** Backend-54: `DELETE /messages/{id}/star` → 204 (idempotent). */
+  @Delete(':id/star')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async unstar(@Param('id', ParseUUIDPipe) id: string) {
+    await this.chats.unstar(id);
   }
 
   /**

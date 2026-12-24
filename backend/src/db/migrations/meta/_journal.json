@@ -351,6 +351,13 @@
       "when": 1797963446227,
       "tag": "0049_e2ee_media",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798105823241,
+      "tag": "0050_message_reactions_stars",
+      "breakpoints": true
     }
   ]
 }

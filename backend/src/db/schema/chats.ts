@@ -204,6 +204,54 @@ export const messageHidden = pgTable(
 ).enableRLS();
 
 /**
+ * Emoji reactions (Backend-54): one per person per message, a new one
+ * replaces it. Readable by whoever can read the message; written only by
+ * `app_chat_react()` (0050). Gone with the message when it is deleted for
+ * everyone (trigger `trg_messages_drop_extras`).
+ */
+export const messageReactions = pgTable(
+  'message_reactions',
+  {
+    messageId: uuidRef('message_id')
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    userId: uuidRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** One emoji grapheme, e.g. "❤️" or "👍🏽" (checked by the API). */
+    emoji: varchar('emoji', { length: 32 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'pk_message_reactions', columns: [t.messageId, t.userId] }),
+    index('ix_message_reactions_user').on(t.userId),
+  ],
+).enableRLS();
+
+/**
+ * Starred messages (Backend-54): private to the person who starred them.
+ * A message they can no longer see (cleared, deleted for them, outside their
+ * window) drops out of their list by the messages policy.
+ */
+export const messageStars = pgTable(
+  'message_stars',
+  {
+    userId: uuidRef('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    messageId: uuidRef('message_id')
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: 'pk_message_stars', columns: [t.userId, t.messageId] }),
+    index('ix_message_stars_list').on(t.userId, t.createdAt.desc(), t.messageId.desc()),
+    index('ix_message_stars_message').on(t.messageId),
+  ],
+).enableRLS();
+
+/**
  * Chat requests (Backend-39, D-19): anyone can find anyone by username, but a
  * chat with someone who is not family or already connected starts only when
  * they accept. `kind = group` is an invite into a group (`chat_id`).

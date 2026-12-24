@@ -1,0 +1,22 @@
+$kind: http-request
+name: "PATCH /messages/{id}"
+description: "Edit my message: a text, or the caption of a photo or video, within 15 minutes of sending. body: trimmed, 1..4000, as when sending. Returns the message (as GET messages) with editedAt; the app shows \"Edited\". The same text again: 200, nothing changes, no event. Everyone in the chat gets message.edited { chatId, messageId, body, editedAt } on the WebSocket; reply quotes, the chat list preview and search show the new text; no second push. 403 not_mine (someone else's), 409 edit_window_passed (after 15 minutes), 409 message_deleted, 400 (voice, document, audio, contact, location, memory), 403 read_only (I left the group), 403 chat_blocked, 404 (a message I cannot see)."
+url: "{{baseUrl}}/api/v1/messages/{{messageId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "body": "Hi there"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+      pm.test('editedAt', () => pm.expect(pm.response.json().editedAt).to.be.a('string'));
+    language: text/javascript
+examples: ./.resources/PATCH -messages-{id}.resources/examples
+order: 1000

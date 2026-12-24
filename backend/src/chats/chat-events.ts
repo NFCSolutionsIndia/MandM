@@ -19,6 +19,14 @@ export type ChatEvent =
   | { type: 'message.new'; chatId: string; userIds: string[]; senderId: string; message: unknown }
   /** `messageIds` (Backend-44): every message deleted in this chat by one call; `messageId` is the first. */
   | { type: 'message.deleted'; chatId: string; userIds: string[]; messageId: string; messageIds: string[] }
+  /** Backend-54: my message's new text, to every member (push is not sent again). */
+  | { type: 'message.edited'; chatId: string; userIds: string[]; messageId: string; body: string; editedAt: string }
+  /**
+   * Backend-54: a message's reactions changed. Published once per member, so
+   * `mine` in `reactions` is that member's own.
+   */
+  | { type: 'message.reaction'; chatId: string; userIds: string[]; messageId: string;
+      reactions: { emoji: string; count: number; mine: boolean }[] }
   /** Backend-44: to my own sessions after Clear chat (`deleted`: Delete chat). */
   | { type: 'chat.cleared'; chatId: string; userIds: string[]; clearedAt: string; deleted: boolean }
   | {

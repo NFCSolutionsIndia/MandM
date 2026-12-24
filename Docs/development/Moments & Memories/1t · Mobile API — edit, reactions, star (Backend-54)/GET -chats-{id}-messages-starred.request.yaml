@@ -1,0 +1,14 @@
+$kind: http-request
+name: "GET /chats/{id}/messages/starred"
+description: "The same, for one chat (the chat's \"Starred messages\" screen). 404 for a chat I was never in."
+url: "{{baseUrl}}/api/v1/chats/{{chatId}}/messages/starred?limit=30"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('200', () => pm.response.to.have.status(200));
+    language: text/javascript
+examples: ./.resources/GET -chats-{id}-messages-starred.resources/examples
+order: 8000

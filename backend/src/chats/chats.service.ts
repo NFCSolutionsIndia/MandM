@@ -21,10 +21,13 @@ import { PresenceService } from './presence.service.js';
 import { DELETED_TEXT, previewText, systemText, type MessageMeta, type NameOf } from './chat-text.js';
 import {
   DELETE_FOR_EVERYONE_WINDOW,
+  EDIT_WINDOW,
   SEND_LIMIT,
   type AddMembersDto,
   type ContactsDto,
   type DeleteManyDto,
+  type EditMessageDto,
+  type StarredDto,
   type CreateGroupDto,
   type ListChatsDto,
   type ListMessagesDto,
@@ -85,6 +88,7 @@ type MessageRow = {
   sender_id: string | null;
   meta: MessageMeta | null;
   created_at: Date | string;
+  edited_at: Date | string | null;
   deleted_for_everyone: boolean;
   reply_to_id: string | null;
   media_id: string | null;
@@ -120,6 +124,9 @@ type MemoryCardRow = {
   occurred_at: Date | string | null; media_count: number | null;
   cover_kind: string | null; cover_key: string | null; cover_thumb_key: string | null;
 };
+
+/** Backend-54: a message's reactions, grouped by emoji, most used first. */
+type Reaction = { emoji: string; count: number; mine: boolean };
 
 /** What each message kind may carry as its attachment (Backend-38). */
 const MEDIA_FOR: Record<string, string> = {
@@ -511,6 +518,166 @@ export class ChatsService {
     return message;
   }
 
+  // ─── Backend-54: edit, reactions, stars ────────────────────────────────
+
+  /**
+   * `PATCH /messages/{id}`: my text (or photo/video caption) within
+   * EDIT_WINDOW. The same text again: 200 and no event. Reply quotes, the
+   * chat list and search read the new text; no second push.
+   */
+  async editMessage(messageId: string, dto: EditMessageDto) {
+    const result = await chatErrors(() =>
+      this.db.tx(async (tx) => {
+        const r = await tx.execute<{ chat_id: string; changed: boolean; edited_at: Date | string | null }>(sql`
+          SELECT * FROM app_chat_edit_message(${messageId}::uuid, ${dto.body}, ${EDIT_WINDOW}::interval)
+        `);
+        const row = r.rows[0]!;
+        const found = await tx.execute<MessageRow>(messageSql(sql`m.id = ${messageId}`, false, 1));
+        const [message] = await this.presentMessages(tx, found.rows);
+        return { row, message: message!, members: row.changed ? await this.liveMembersIn(tx, row.chat_id) : [] };
+      }),
+    );
+    if (result.row.changed) {
+      this.events.publish({
+        type: 'message.edited',
+        chatId: result.row.chat_id,
+        userIds: result.members,
+        messageId,
+        body: result.message.text ?? dto.body,
+        editedAt: iso(result.row.edited_at)!,
+      });
+    }
+    return result.message;
+  }
+
+  /**
+   * `PUT /messages/{id}/reaction { emoji }` (emoji) and `DELETE` (null): one
+   * reaction per person, a new one replaces mine. Returns the message's
+   * reactions as I see them; every member gets `message.reaction` with their
+   * own `mine`.
+   */
+  async react(messageId: string, emoji: string | null) {
+    const result = await chatErrors(() =>
+      this.db.tx(async (tx) => {
+        const r = await tx.execute<{ chat_id: string }>(sql`
+          SELECT app_chat_react(${messageId}::uuid, ${emoji}::varchar) AS chat_id
+        `);
+        const chatId = r.rows[0]!.chat_id;
+        const groups = await tx.execute<{ emoji: string; n: number; users: string[] }>(sql`
+          SELECT emoji, count(*)::integer AS n, array_agg(user_id) AS users
+            FROM message_reactions
+           WHERE message_id = ${messageId}
+           GROUP BY emoji
+           ORDER BY n DESC, min(created_at), emoji
+        `);
+        return { chatId, groups: groups.rows, members: await this.liveMembersIn(tx, chatId) };
+      }),
+    );
+    const as = (userId: string | null): Reaction[] =>
+      result.groups.map((g) => ({ emoji: g.emoji, count: Number(g.n), mine: userId !== null && g.users.includes(userId) }));
+    for (const member of result.members) {
+      this.events.publish({
+        type: 'message.reaction',
+        chatId: result.chatId,
+        userIds: [member],
+        messageId,
+        reactions: as(member),
+      });
+    }
+    return { reactions: as(ActorContext.userId() ?? null) };
+  }
+
+  /** `GET /messages/{id}/reactions`: who reacted with what, me first, then newest first. */
+  async reactionsList(messageId: string) {
+    const me = ActorContext.userId();
+    const { rows, people } = await this.db.tx(async (tx) => {
+      await this.visibleMessage(tx, messageId);
+      const r = await tx.execute<{ user_id: string; emoji: string }>(sql`
+        SELECT user_id, emoji FROM message_reactions
+         WHERE message_id = ${messageId}
+         ORDER BY (user_id = app_current_user()) DESC, created_at DESC, user_id
+      `);
+      return { rows: r.rows, people: await this.people(tx, r.rows.map((x) => x.user_id)) };
+    });
+    return {
+      items: rows.map((r) => {
+        const p = people.get(r.user_id);
+        return {
+          userId: r.user_id,
+          name: r.user_id === me ? 'You' : (p?.name ?? null),
+          avatarUrl: p?.avatarUrl ?? null,
+          emoji: r.emoji,
+        };
+      }),
+    };
+  }
+
+  /**
+   * `PUT /messages/{id}/star`: private to me, idempotent. A message I cannot
+   * see (outside my window, cleared, deleted for me) is 404; a deleted one 409;
+   * a system line 400.
+   */
+  async star(messageId: string) {
+    await this.db.tx(async (tx) => {
+      const m = await this.visibleMessage(tx, messageId);
+      if (m.kind === 'system') throw this.invalid('messageId', 'a system message cannot be starred');
+      if (m.deleted_for_everyone) {
+        throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'message_deleted', message: 'This message was deleted' });
+      }
+      await tx.execute(sql`
+        INSERT INTO message_stars (user_id, message_id) VALUES (app_current_user(), ${messageId})
+        ON CONFLICT DO NOTHING
+      `);
+    });
+  }
+
+  /** `DELETE /messages/{id}/star`: idempotent, whether or not it was starred. */
+  async unstar(messageId: string) {
+    await this.db.tx((tx) =>
+      tx.execute(sql`DELETE FROM message_stars WHERE user_id = app_current_user() AND message_id = ${messageId}`),
+    );
+  }
+
+  /**
+   * `GET /messages/starred` (every chat) and `GET /chats/{id}/messages/starred`:
+   * newest star first, keyset cursor. A message I can no longer see is left
+   * out (the messages policy, Delete for me), as is one deleted for everyone.
+   */
+  async starred(dto: StarredDto, chatId?: string) {
+    let after: [string, string] | null = null;
+    if (dto.cursor) after = decodeCursor(dto.cursor, ['s', 's']) as [string, string];
+    const { page, more, titles, items } = await this.db.tx(async (tx) => {
+      if (chatId) await this.assertInChat(tx, chatId);
+      const r = await tx.execute<MessageRow & { starred_at: Date | string }>(sql`
+        SELECT ${messageColumns}, s.created_at AS starred_at
+          FROM message_stars s
+          JOIN messages m ON m.id = s.message_id
+          LEFT JOIN media_assets a ON a.id = m.media_id AND a.deleted_at IS NULL
+         WHERE s.user_id = app_current_user()
+           AND NOT m.deleted_for_everyone
+           AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                            WHERE h.message_id = m.id AND h.user_id = app_current_user())
+           ${chatId ? sql`AND m.conversation_id = ${chatId}` : sql``}
+           ${after ? sql`AND (s.created_at, s.message_id) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : sql``}
+         ORDER BY s.created_at DESC, s.message_id DESC
+         LIMIT ${dto.limit + 1}
+      `);
+      const page = r.rows.slice(0, dto.limit);
+      const titles = new Map<string, string | null>();
+      for (const id of new Set(page.map((m) => m.conversation_id))) {
+        const c = await tx.execute<ChatRow>(sql`SELECT * FROM app_chat_list(NULL::timestamptz, NULL::uuid, 1, ${id}::uuid)`);
+        const row = c.rows[0];
+        titles.set(id, row ? (row.kind === 'group' ? row.title : row.other_deleted ? 'Deleted user' : row.other_name) : null);
+      }
+      return { page, more: r.rows.length > dto.limit, titles, items: await this.presentMessages(tx, page) };
+    });
+    const last = page.at(-1);
+    return {
+      items: items.map((m) => ({ ...m, chatTitle: titles.get(m.chatId) ?? null })),
+      nextCursor: more && last ? encodeCursor([iso(last.starred_at)!, last.id]) : null,
+    };
+  }
+
   async markRead(chatId: string, upTo: string) {
     return this.movePointer(chatId, upTo, 'read');
   }
@@ -726,6 +893,47 @@ export class ChatsService {
     };
   }
 
+  /** A message I can read and have not deleted for me (Backend-54), else 404. */
+  private async visibleMessage(tx: Tx, messageId: string) {
+    const r = await tx.execute<{ kind: string; deleted_for_everyone: boolean }>(sql`
+      SELECT m.kind, m.deleted_for_everyone FROM messages m
+       WHERE m.id = ${messageId}
+         AND NOT EXISTS (SELECT 1 FROM message_hidden h
+                          WHERE h.message_id = m.id AND h.user_id = app_current_user())
+    `);
+    if (!r.rows[0]) throw new NotFoundException();
+    return r.rows[0];
+  }
+
+  /** Backend-54: each message's reactions, grouped by emoji (most used, then first used). */
+  private async reactionsOf(tx: Tx, ids: string[]): Promise<Map<string, Reaction[]>> {
+    const map = new Map<string, Reaction[]>();
+    if (ids.length === 0) return map;
+    const r = await tx.execute<{ message_id: string; emoji: string; n: number; mine: boolean }>(sql`
+      SELECT message_id, emoji, count(*)::integer AS n, bool_or(user_id = app_current_user()) AS mine
+        FROM message_reactions
+       WHERE message_id = ANY (${uuidArray(ids)}::uuid[])
+       GROUP BY message_id, emoji
+       ORDER BY message_id, n DESC, min(created_at), emoji
+    `);
+    for (const x of r.rows) {
+      const list = map.get(x.message_id) ?? [];
+      list.push({ emoji: x.emoji, count: Number(x.n), mine: x.mine });
+      map.set(x.message_id, list);
+    }
+    return map;
+  }
+
+  /** Backend-54: which of these I starred. */
+  private async starsOf(tx: Tx, ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const r = await tx.execute<{ message_id: string }>(sql`
+      SELECT message_id FROM message_stars
+       WHERE user_id = app_current_user() AND message_id = ANY (${uuidArray(ids)}::uuid[])
+    `);
+    return new Set(r.rows.map((x) => x.message_id));
+  }
+
   private async chatRow(tx: Tx, chatId: string): Promise<ChatRow> {
     const result = await tx.execute<ChatRow>(sql`
       SELECT * FROM app_chat_list(NULL::timestamptz, NULL::uuid, 1, ${chatId}::uuid)
@@ -807,6 +1015,10 @@ export class ChatsService {
     const nameOf: NameOf = (id, subject) =>
       id && id === me ? (subject ? 'You' : 'you') : (id && people.get(id)?.name) || 'Someone';
     const [contacts, memories] = await Promise.all([this.contactCards(tx, rows), this.memoryCards(tx, rows)]);
+    // Backend-54: reactions (grouped, mine = I used it) and my stars.
+    const messageIds = rows.map((r) => r.id);
+    const reactions = await this.reactionsOf(tx, messageIds);
+    const stars = await this.starsOf(tx, messageIds);
 
     return Promise.all(
       rows.map(async (r) => {
@@ -826,6 +1038,12 @@ export class ChatsService {
           /** The sender's ticks: sent ✓, delivered ✓✓, read ✓✓ blue. Others: null. */
           status: mine ? r.status : null,
           createdAt: iso(r.created_at),
+          /** Backend-54: when the text was last edited ("Edited"); null if never. */
+          editedAt: r.deleted_for_everyone ? null : iso(r.edited_at),
+          /** Backend-54: [{ emoji, count, mine }], most used first; none on a deleted message. */
+          reactions: reactions.get(r.id) ?? [],
+          /** Backend-54: starred by me (private). */
+          starred: stars.has(r.id),
           replyTo: await this.presentQuote(r, quotes.get(r.id), nameOf),
           media: await this.presentMedia(r),
           contact: r.kind === 'contact' && !r.deleted_for_everyone ? await this.presentContact(r, contacts) : null,
@@ -1294,6 +1512,14 @@ const ticksSql = sql`
        AND cm.joined_at <= m.created_at
   ) END`;
 
+/** The columns of a `MessageRow`, from `messages m` and `media_assets a`. */
+const messageColumns = sql`
+  m.id, m.conversation_id, m.client_id, m.kind, m.body, m.sender_id, m.meta,
+  m.created_at, m.edited_at, m.deleted_for_everyone, m.reply_to_id,
+  a.id AS media_id, a.kind AS media_kind, a.storage_key, a.thumb_key, a.poster_key,
+  a.width, a.height, a.duration_ms, a.mime, a.bytes, a.file_name,
+  ${ticksSql} AS status`;
+
 /**
  * Messages with what a bubble needs: the reply it quotes, its attachment and,
  * for the caller's own messages, the ticks. A group message is "read" when
@@ -1303,11 +1529,7 @@ const ticksSql = sql`
  */
 export function messageSql(where: SQL, ascending: boolean, limit: number): SQL {
   return sql`
-    SELECT m.id, m.conversation_id, m.client_id, m.kind, m.body, m.sender_id, m.meta,
-           m.created_at, m.deleted_for_everyone, m.reply_to_id,
-           a.id AS media_id, a.kind AS media_kind, a.storage_key, a.thumb_key, a.poster_key,
-           a.width, a.height, a.duration_ms, a.mime, a.bytes, a.file_name,
-           ${ticksSql} AS status
+    SELECT ${messageColumns}
       FROM messages m
       LEFT JOIN media_assets a ON a.id = m.media_id AND a.deleted_at IS NULL
      WHERE ${where}

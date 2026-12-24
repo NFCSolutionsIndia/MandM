@@ -42,6 +42,15 @@ export async function chatErrors<T>(fn: () => Promise<T>): Promise<T> {
         throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'device_mismatch', message });
       case 'MMK09':
         throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'key_id_taken', message });
+      // Backend-54: edit, reactions.
+      case 'MMN03':
+        throw new ForbiddenException({ statusCode: HttpStatus.FORBIDDEN, code: 'not_mine', message });
+      case 'MMR03':
+        throw new ForbiddenException({ statusCode: HttpStatus.FORBIDDEN, code: 'read_only', message });
+      case 'MMW09':
+        throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'edit_window_passed', message });
+      case 'MMX09':
+        throw new ConflictException({ statusCode: HttpStatus.CONFLICT, code: 'message_deleted', message });
       case 'MM429':
         throw new HttpException(
           { statusCode: HttpStatus.TOO_MANY_REQUESTS, message },
@@ -77,7 +86,7 @@ function fieldOf(message: string): string {
   }
   if (message.includes('userIds')) return 'userIds';
   // Backend-51: "keys: ...", "deviceId: ...".
-  const named = /^(keys|deviceId): /.exec(message);
+  const named = /^(keys|deviceId|body|emoji|messageId): /.exec(message);
   if (named) return named[1]!;
   return 'chat';
 }
