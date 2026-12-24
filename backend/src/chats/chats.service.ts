@@ -73,6 +73,9 @@ type ChatRow = {
   unread_count: number;
 };
 
+/** A message's ticks, for my own messages. */
+type Ticks = 'sent' | 'delivered' | 'read';
+
 type MessageRow = {
   id: string;
   conversation_id: string;
@@ -95,7 +98,7 @@ type MessageRow = {
   mime: string | null;
   bytes: string | null;
   file_name: string | null;
-  status: 'sent' | 'delivered' | 'read' | null;
+  status: Ticks | null;
 };
 
 /** Backend-44: what a reply quotes, from `app_chat_reply_quotes()`. */
@@ -175,7 +178,7 @@ export class ChatsService {
       before = [at, id];
     }
 
-    const { rows, people, blocks } = await this.db.tx(async (tx) => {
+    const { rows, people, blocks, ticks } = await this.db.tx(async (tx) => {
       const result = await tx.execute<ChatRow>(sql`
         SELECT * FROM app_chat_list(${before?.[0] ?? null}::timestamptz, ${before?.[1] ?? null}::uuid,
                                     ${dto.limit + 1}::integer, NULL::uuid)
@@ -184,13 +187,14 @@ export class ChatsService {
         rows: result.rows,
         people: await this.people(tx, systemPeople(result.rows)),
         blocks: await this.blocks(tx, otherUsers(result.rows)),
+        ticks: await this.lastTicks(tx, result.rows),
       };
     });
 
     const page = rows.slice(0, dto.limit);
     const last = page.at(-1);
     return {
-      items: await Promise.all(page.map((r) => this.presentChat(r, people, blocks))),
+      items: await Promise.all(page.map((r) => this.presentChat(r, people, blocks, ticks))),
       nextCursor:
         rows.length > dto.limit && last ? encodeCursor([iso(last.sort_at)!, last.id]) : null,
     };
@@ -211,6 +215,7 @@ export class ChatsService {
         ...systemPeople([chat]),
       ]);
       const blocks = await this.blocks(tx, otherUsers([chat]));
+      const ticks = await this.lastTicks(tx, [chat]);
       // Backend-47: relation (for the Message / Request button), our direct
       // chat with each member, and their About. Blocked either way: "none", no About.
       const relations = await tx.execute<{
@@ -218,7 +223,7 @@ export class ChatsService {
       }>(sql`SELECT * FROM app_chat_member_relations(${chatId}::uuid)`);
       const relationOf = new Map(relations.rows.map((r) => [r.user_id, r]));
       return {
-        ...(await this.presentChat(chat, people, blocks)),
+        ...(await this.presentChat(chat, people, blocks, ticks)),
         members: members.rows.map((m) => ({
           ...(people.get(m.user_id) ?? this.unknown(m.user_id)),
           role: m.role,
@@ -729,7 +734,25 @@ export class ChatsService {
     return result.rows[0];
   }
 
-  private async presentChat(r: ChatRow, people: Map<string, Person>, blocks: Blocks = new Map()) {
+  /** The ticks of each chat's last message, where it is mine (`ticksSql`). */
+  private async lastTicks(tx: Tx, rows: ChatRow[]): Promise<Map<string, Ticks>> {
+    const me = ActorContext.userId();
+    const ids = rows.filter((r) => r.last_id && r.last_sender_id === me).map((r) => r.last_id!);
+    if (ids.length === 0) return new Map();
+    const found = await tx.execute<{ id: string; status: Ticks }>(sql`
+      SELECT m.id, ${ticksSql} AS status
+        FROM messages m
+       WHERE m.id = ANY(${`{${ids.join(',')}}`}::uuid[])
+    `);
+    return new Map(found.rows.map((t) => [t.id, t.status]));
+  }
+
+  private async presentChat(
+    r: ChatRow,
+    people: Map<string, Person>,
+    blocks: Blocks = new Map(),
+    ticks: Map<string, Ticks> = new Map(),
+  ) {
     // Backend-42: a direct chat with someone who blocked me shows no photo.
     const avatarKey = r.kind === 'direct' && r.other_user_id && blocks.get(r.other_user_id)?.byThem ? null : r.avatar_key;
     const me = ActorContext.userId();
@@ -760,6 +783,8 @@ export class ChatsService {
               nameOf,
             ),
             at: iso(r.last_at),
+            /** My own last message's ticks (sent | delivered | read); null for anyone else's, a system line, or deleted. */
+            status: r.last_deleted ? null : (ticks.get(r.last_id) ?? null),
           }
         : null,
       updatedAt: iso(r.sort_at),
@@ -1249,6 +1274,27 @@ export class ChatsService {
 }
 
 /**
+ * The ticks of message `m`, for the caller's own messages (null otherwise):
+ * "read" when every other current member has read it, "delivered" when every
+ * one has it, else "sent". Shared by the bubbles and the chat list's last
+ * message, so the two never disagree.
+ */
+const ticksSql = sql`
+  CASE WHEN m.sender_id = app_current_user() AND m.kind <> 'system' THEN (
+    SELECT CASE
+             WHEN count(*) = 0 THEN 'sent'
+             WHEN bool_and(COALESCE(cm.last_read_message_id >= m.id, false)) THEN 'read'
+             WHEN bool_and(COALESCE(cm.last_delivered_message_id >= m.id, false)) THEN 'delivered'
+             ELSE 'sent'
+           END
+      FROM conversation_members cm
+     WHERE cm.conversation_id = m.conversation_id
+       AND cm.user_id <> app_current_user()
+       AND cm.left_at IS NULL
+       AND cm.joined_at <= m.created_at
+  ) END`;
+
+/**
  * Messages with what a bubble needs: the reply it quotes, its attachment and,
  * for the caller's own messages, the ticks. A group message is "read" when
  * every other current member has read it, "delivered" when every one has it.
@@ -1261,19 +1307,7 @@ export function messageSql(where: SQL, ascending: boolean, limit: number): SQL {
            m.created_at, m.deleted_for_everyone, m.reply_to_id,
            a.id AS media_id, a.kind AS media_kind, a.storage_key, a.thumb_key, a.poster_key,
            a.width, a.height, a.duration_ms, a.mime, a.bytes, a.file_name,
-           CASE WHEN m.sender_id = app_current_user() AND m.kind <> 'system' THEN (
-             SELECT CASE
-                      WHEN count(*) = 0 THEN 'sent'
-                      WHEN bool_and(COALESCE(cm.last_read_message_id >= m.id, false)) THEN 'read'
-                      WHEN bool_and(COALESCE(cm.last_delivered_message_id >= m.id, false)) THEN 'delivered'
-                      ELSE 'sent'
-                    END
-               FROM conversation_members cm
-              WHERE cm.conversation_id = m.conversation_id
-                AND cm.user_id <> app_current_user()
-                AND cm.left_at IS NULL
-                AND cm.joined_at <= m.created_at
-           ) END AS status
+           ${ticksSql} AS status
       FROM messages m
       LEFT JOIN media_assets a ON a.id = m.media_id AND a.deleted_at IS NULL
      WHERE ${where}

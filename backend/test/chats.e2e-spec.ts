@@ -227,8 +227,20 @@ describe('Chats', () => {
       unreadCount: 1,
       lastMessage: { preview: 'Dinner at 8?', mine: false, senderName: 'Asha' },
     });
+    // Ticks on the list row are for my own last message only.
+    expect(list.body.items[0].lastMessage.status ?? null).toBeNull();
+    const ticksOf = async () => {
+      const rows = (await as(asha).get('/chats').expect(200)).body.items;
+      const one = (await as(asha).get(`/chats/${direct}`).expect(200)).body;
+      expect(one.lastMessage.status).toBe(rows.find((c: { id: string }) => c.id === direct).lastMessage.status);
+      return one.lastMessage.status;
+    };
+    expect(await ticksOf()).toBe('sent');
+    await as(ravi).post(`/chats/${direct}/delivered`, { upToMessageId: sent.body.id }).expect(200);
+    expect(await ticksOf()).toBe('delivered');
 
     await as(ravi).post(`/chats/${direct}/read`, { upToMessageId: sent.body.id }).expect(200);
+    expect(await ticksOf()).toBe('read');
     const history = await as(asha).get(`/chats/${direct}/messages`).expect(200);
     expect(history.body.items[0]).toMatchObject({ id: sent.body.id, status: 'read' });
     const { rows } = await q(`SELECT count(*)::int AS n FROM scheduled_jobs WHERE kind = 'chat_push'`);
